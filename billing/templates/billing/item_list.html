@@ -1,0 +1,22 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Items{% endblock %}
+{% block content %}
+<h2>Items, sizes &amp; barcodes</h2>
+<div class="actions">
+  <a class="btn" href="{% url 'item_new' %}">+ New item</a>
+  <a class="btn secondary" href="{% url 'barcode_labels' %}">Print all barcode labels</a>
+  <a class="btn secondary" href="{% url 'stock_variants' %}">Stock by size / colour</a>
+</div>
+<form method="get" class="card row">
+  <input name="q" value="{{ q }}" placeholder="Search name, design or HSN">
+  <button class="btn">Search</button>
+</form>
+<div class="card scroll"><table>
+  <tr><th>Item</th><th>Design</th><th>HSN</th><th class="n">Sale price</th><th>Sizes / colours</th><th></th></tr>
+  {% for it in items %}
+  <tr><td><a href="{% url 'item_variants' it.pk %}">{{ it.name }}</a></td><td>{{ it.design_no }}</td><td>{{ it.hsn_code }}</td>
+    <td class="n">{{ it.sale_price|inr }}</td><td>{{ it.variants.all|length }}</td>
+    <td><a href="{% url 'item_variants' it.pk %}">Manage</a>{% admin_edit_url it as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">No items yet.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

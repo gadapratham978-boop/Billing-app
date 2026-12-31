@@ -1,0 +1,184 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Record payment{% endblock %}
+{% block content %}
+<h2>{% if replacing %}Edit payment{% else %}Record payment{% endif %}</h2>
+{% if replacing %}<div class="msg error"><b>Editing {{ replacing.voucher.number }}.</b> When you save, this same voucher is updated. No new voucher is made.
+  {% if gst_note %}The old payment had GST on an extra item, so please re-enter those items with their GST %.{% endif %}</div>{% endif %}
+<p class="no-print"><a href="{% url 'payment_list' %}">All payments &rarr;</a></p>
+<form method="post" class="card">{% csrf_token %}
+  {% if replacing %}<input type="hidden" name="replace" value="{{ replacing.pk }}">{% endif %}
+  <label>Type
+    <select name="direction">
+      {% for v,l in directions %}<option value="{{ v }}" {% if v == initial.direction %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></label>
+  <label>Party
+    <select name="party" required>
+      <option value="">Select party&hellip;</option>
+      <optgroup label="Sundry Debtors">{% for p in parties %}{% if not p.is_creditor %}<option value="{{ p.id }}" {% if p.id|stringformat:"s" == initial.party %}selected{% endif %}>{{ p }}</option>{% endif %}{% endfor %}</optgroup>
+      <optgroup label="Sundry Creditors">{% for p in parties %}{% if p.is_creditor %}<option value="{{ p.id }}" {% if p.id|stringformat:"s" == initial.party %}selected{% endif %}>{{ p }}</option>{% endif %}{% endfor %}</optgroup>
+    </select></label>
+  <div class="row">
+    <label>Amount (&#8377;) <input name="amount" type="number" step="0.01" min="0.01" value="{{ initial.amount }}" required></label>
+    <label>Date <input name="date" type="date" value="{{ initial.date }}" required></label>
+  </div>
+  <div class="row">
+    <label>Mode
+      <select name="mode">
+        {% for v,l in modes %}<option value="{{ v }}" {% if v == initial.mode %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select></label>
+    <label>Reference (UTR / cheque no.) <input name="reference" value="{{ initial.reference }}"></label>
+  </div>
+  <div id="billbox" hidden>
+    <b>Against which bills? <small style="font-weight:normal;color:var(--mute)">(tick the bills this payment is for; leave all unticked to settle the oldest bills first)</small></b>
+    <div class="scroll"><table id="billtbl" style="margin-top:6px"></table></div>
+    <div id="billmsg" style="color:var(--mute);font-size:.85rem"></div>
+  </div>
+  <div style="margin:10px 0">
+    <b>Other items in this payment <small style="font-weight:normal;color:var(--mute)">(use + for any part of this money that is not for the bills above. It is booked to the head you choose, so it shows in Income &amp; Expenditure. A new head you type is created automatically. If the amount includes GST, put the GST %)</small></b>
+    <div id="xrows" style="margin-top:6px"></div>
+    <button type="button" class="btn secondary" id="xadd">+ Add item</button>
+    <div id="xmsg" style="color:var(--mute);font-size:.85rem;margin-top:4px"></div>
+  </div>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0">
+    <input type="checkbox" name="advance" value="1" style="width:auto" {% if initial.advance == "1" %}checked{% endif %}>
+    <span>Keep any amount above the bills as an advance on the party <small style="color:var(--mute)">(otherwise you get an error if the amount is more than the bills)</small></span></label>
+  <datalist id="heads">{% for n in head_names %}<option value="{{ n }}">{% endfor %}</datalist>
+  <label>Bank account <small>(for cheque / UPI / bank transfer; leave blank for the default bank)</small>
+    <select name="bank">
+      <option value="">Default bank</option>
+      {% for b in banks %}<option value="{{ b.id }}" {% if b.id|stringformat:"s" == initial.bank %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+    </select></label>
+  <label>Division <small>(brand or client)</small>
+    <select name="division"><option value="">None</option>
+      {% for d in divisions %}<option value="{{ d.id }}" {% if d.id|stringformat:"s" == initial.division %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+  <label>Remarks <input name="narration" value="{{ initial.narration }}"></label>
+  <div id="payerr" class="msg error" hidden></div>
+  <p style="color:var(--mute);font-size:.85rem">If you tick nothing, the amount is set against the party's opening balance first, then the oldest unpaid bills. Any extra stays as an advance on the ledger.</p>
+  <button class="btn">Save payment</button>
+</form>
+<div class="card scroll"><h3 style="margin-top:0">Recent payments</h3><table>
+  <tr><th>Date</th><th>Party</th><th>Type</th><th>Mode</th><th class="n">Amount</th><th></th></tr>
+  {% for p in recent %}
+  <tr {% if p.cancelled_at %}style="text-decoration:line-through;color:var(--mute)"{% endif %}><td>{{ p.date|date:"d-m-Y" }}</td><td>{{ p.party.name }}</td><td>{{ p.get_direction_display }}</td><td>{{ p.get_mode_display }}</td><td class="n">{{ p.amount|inr }}</td>
+    <td>{% if not p.cancelled_at %}<a href="{% url 'payment_new' %}?replace={{ p.pk }}">Edit</a>{% else %}Cancelled{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">None yet.</td></tr>{% endfor %}
+</table></div>
+<script>
+(function () {
+  const party = document.querySelector('[name=party]'), dir = document.querySelector('[name=direction]'),
+        amount = document.querySelector('[name=amount]'), box = document.getElementById('billbox'),
+        tbl = document.getElementById('billtbl'), msg = document.getElementById('billmsg');
+  const PRE = {{ allocs_json|safe }};
+  const REPLACE = "{{ replacing.pk|default:'' }}";
+  const BILLS_URL = "{% url 'payment_bills' %}";
+  function sumOthers(skip) {
+    let s = 0;
+    tbl.querySelectorAll('input.amt').forEach(function (i) { if (i !== skip) s += parseFloat(i.value) || 0; });
+    return s;
+  }
+  const xrows = document.getElementById('xrows'), xmsg = document.getElementById('xmsg');
+  function xTotal() { let s = 0; xrows.querySelectorAll('.xamt').forEach(function (i) { s += parseFloat(i.value) || 0; }); return s; }
+  let BILLS = [];
+  function problem() {
+    const a = parseFloat(amount.value) || 0;
+    if (!a) return '';
+    // 1. more than a bill's outstanding
+    let bad = '';
+    tbl.querySelectorAll('input.amt').forEach(function (i) {
+      const due = parseFloat(i.dataset.due), v = parseFloat(i.value) || 0;
+      if (v > due + 0.005) bad = bad || ('Bill ' + i.closest('tr').children[1].textContent + ': you entered \u20B9' + v.toMoney() + ' but only \u20B9' + due.toMoney() + ' is outstanding on it.');
+    });
+    if (bad) return bad;
+    // 2. total more than the bills + other items
+    const picked = sumOthers(null), x = xTotal();
+    const capacity = picked > 0 ? picked : BILLS.reduce(function (s, b) { return s + parseFloat(b.due); }, 0);
+    const left = a - x - capacity;
+    const adv = document.querySelector('[name=advance]');
+    if (left > 0.005 && !(adv && adv.checked)) {
+      return 'The amount is \u20B9' + left.toMoney() + ' more than the bill(s) it is set against' + (picked > 0 ? '' : ' (all unpaid bills of this party)') +
+             '. Reduce the amount, add the extra with +, or tick "Keep any amount above the bills as an advance".';
+    }
+    if (a - x < -0.005) return 'The other items add up to more than the payment amount.';
+    return '';
+  }
+  const perr = document.getElementById('payerr');
+  function check() { const m = problem(); perr.hidden = !m; perr.textContent = m; return m; }
+  function showTotal() {
+    const t = sumOthers(null), x = xTotal(), a = parseFloat(amount.value) || 0;
+    msg.textContent = t ? ('Set against bills: \u20B9' + t.toMoney()) : '';
+    if (!a) { xmsg.textContent = ''; return; }
+    const left = a - t - x;
+    check();
+    xmsg.textContent = (t || x) ? ('Payment \u20B9' + a.toMoney() + ' = bills \u20B9' + t.toMoney() + ' + other items \u20B9' + x.toMoney() +
+      (left < -0.005 ? ' \u2014 MORE than the payment amount' : (left > 0.005 ? ' + \u20B9' + left.toMoney() + ' not set against any bill (add it with +, or tick advance)' : ''))) : '';
+  }
+  const PREX = {{ extras_json|safe }};
+  function addX(v) {
+    v = v || {};
+    const d = document.createElement('div');
+    d.className = 'row'; d.style.cssText = 'align-items:flex-end;margin-bottom:6px';
+    d.innerHTML = '<label style="flex:2">Head <input name="x_name" list="heads" placeholder="Choose, or type a new head" autocomplete="off"></label>' +
+      '<label>Amount (\u20B9) <input class="xamt" name="x_amount" type="number" step="0.01" min="0.01"></label>' +
+      '<label>GST % <input name="x_gst" type="number" step="0.01" min="0" max="40" value="0" style="width:80px"></label>' +
+      '<label style="flex:2">Note <input name="x_note"></label>' +
+      '<button type="button" class="btn danger" style="margin-bottom:10px">&times;</button>';
+    const f = d.querySelectorAll('input');
+    f[0].value = v.name || ''; f[1].value = v.amount || ''; f[2].value = v.gst || 0; f[3].value = v.note || '';
+    if (!v.amount) {      // a new line starts with whatever is left over
+      const left = (parseFloat(amount.value) || 0) - sumOthers(null) - xTotal();
+      if (left > 0.005) f[1].value = left.toFixed(2);
+    }
+    f[1].addEventListener('input', showTotal);
+    d.querySelector('button').addEventListener('click', function () { d.remove(); showTotal(); });
+    xrows.appendChild(d); showTotal();
+  }
+  document.getElementById('xadd').addEventListener('click', function () { addX(); });
+  PREX.forEach(addX);
+  function load() {
+    tbl.innerHTML = ''; msg.textContent = '';
+    if (!party.value) { box.hidden = true; return; }
+    fetch(BILLS_URL + '?party=' + party.value + '&direction=' + dir.value + '&replace=' + REPLACE).then(function (r) { return r.json(); }).then(function (d) {
+      box.hidden = false; BILLS = d.bills.concat(d.opening ? [{due: d.opening.due}] : []);
+      if (!d.bills.length && !d.opening) { tbl.innerHTML = '<tr><td>No unpaid bills for this party.</td></tr>'; return; }
+      let h = '<tr><th></th><th>Bill no.</th><th>Date</th><th class="n">Bill total</th><th class="n">Outstanding</th><th class="n">Pay now (\u20B9)</th></tr>';
+      if (d.opening) {
+        h += '<tr><td><input type="checkbox" class="tick" style="width:auto"></td><td><b>Opening balance</b></td><td>(brought forward)</td>' +
+             '<td class="n">' + d.opening.due_txt + '</td><td class="n">' + d.opening.due_txt + '</td>' +
+             '<td class="n"><input class="amt" type="number" step="0.01" min="0" max="' + d.opening.due + '" name="opening_alloc"' +
+             ' data-due="' + d.opening.due + '" style="width:120px"></td></tr>';
+      }
+      d.bills.forEach(function (b) {
+        h += '<tr><td><input type="checkbox" class="tick" style="width:auto"></td><td>' + b.number + '</td><td>' + b.date + '</td>' +
+             '<td class="n">' + b.total + '</td><td class="n">' + b.due_txt + '</td>' +
+             '<td class="n"><input class="amt" type="number" step="0.01" min="0" max="' + b.due + '" name="alloc_' + b.id +
+             '" data-due="' + b.due + '" style="width:120px"></td></tr>';
+      });
+      tbl.innerHTML = h;
+      tbl.querySelectorAll('tr').forEach(function (tr) {
+        const t = tr.querySelector('.tick'), i = tr.querySelector('.amt');
+        if (!t) return;
+        const pk = i.name === 'opening_alloc' ? 'opening' : i.name.slice(6);
+        if (PRE[pk]) { i.value = PRE[pk]; t.checked = true; }
+        t.addEventListener('change', function () {
+          if (!t.checked) { i.value = ''; }
+          else {
+            const due = parseFloat(i.dataset.due), left = (parseFloat(amount.value) || due) - sumOthers(i);
+            i.value = Math.max(0, Math.min(due, left)).toFixed(2);
+          }
+          showTotal();
+        });
+        i.addEventListener('input', function () { t.checked = !!i.value; showTotal(); });
+      });
+      showTotal();
+    });
+  }
+  document.querySelector('[name=advance]').addEventListener('change', check);
+  document.querySelector('form.card').addEventListener('submit', function (ev) {
+    const m = check();
+    if (m) { ev.preventDefault(); perr.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+  });
+  party.addEventListener('change', load); dir.addEventListener('change', load); amount.addEventListener('input', showTotal);
+  load();
+})();
+</script>
+{% endblock %}

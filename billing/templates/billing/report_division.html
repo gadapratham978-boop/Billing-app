@@ -1,0 +1,61 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Division report{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <a class="btn secondary" href="{% url 'division_list' %}">Divisions</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>Division <select name="division"><option value="">All divisions</option>
+    {% for d in divisions %}<option value="{{ d.id }}" {% if division and division.id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+    <option value="none" {% if div_id == "none" %}selected{% endif %}>No division</option></select></label>
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  {% for label, s, e in periods %}<a href="?division={{ div_id }}&from={{ s|date:'Y-m-d' }}&to={{ e|date:'Y-m-d' }}" style="margin-right:12px">{{ label }}</a>{% endfor %}
+</div>
+<div class="card sheet">
+  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px">
+    <div style="font:bold 24px 'Times New Roman',Times,serif">{{ company.name|upper }}</div>
+    <div style="font-weight:bold;margin-top:4px">DIVISION REPORT{% if division %}: {{ division.name|upper }}{% elif div_id == "none" %}: NO DIVISION{% endif %} &nbsp;|&nbsp; {{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }}</div>
+  </div>
+  <div class="scroll"><table>
+    <tr><th>Division</th><th class="n">Bills</th><th class="n">Sales</th><th class="n">Purchases</th><th class="n">Expenses</th><th class="n">Profit</th><th class="n">Received</th><th class="n">Paid</th></tr>
+    {% for r in summary %}
+    <tr><td>{% if r.id %}<a href="?division={{ r.id }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}">{{ r.name }}</a>{% else %}<a href="?division=none&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}">{{ r.name }}</a>{% endif %}</td>
+      <td class="n">{{ r.bills }}</td><td class="n">{{ r.sales|inr }}</td><td class="n">{{ r.purchases|inr }}</td><td class="n">{{ r.expenses|inr }}</td>
+      <td class="n"><b>{{ r.profit|inr }}</b></td><td class="n">{{ r.receipts|inr }}</td><td class="n">{{ r.payments|inr }}</td></tr>
+    {% empty %}<tr><td colspan="8">Nothing in this period.</td></tr>{% endfor %}
+    {% if not detail %}
+    <tr class="grand"><td><b>Total</b></td><td class="n"><b>{{ total.bills }}</b></td><td class="n"><b>{{ total.sales|inr }}</b></td><td class="n"><b>{{ total.purchases|inr }}</b></td>
+      <td class="n"><b>{{ total.expenses|inr }}</b></td><td class="n"><b>{{ total.profit|inr }}</b></td><td class="n"><b>{{ total.receipts|inr }}</b></td><td class="n"><b>{{ total.payments|inr }}</b></td></tr>
+    {% endif %}
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Sales, purchases and expenses are without GST (GST that you can claim is left out). Profit = Sales &minus; Purchases &minus; Expenses, before any stock adjustment.</p>
+</div>
+{% if detail %}
+<div class="card sheet"><h3 style="margin-top:0">Bills</h3><table>
+  <tr><th>Date</th><th>No.</th><th>Type</th><th>Party</th><th>Remarks</th><th class="n">Taxable</th><th class="n">Total</th></tr>
+  {% for i in detail.bills %}<tr><td>{{ i.date|date:"d-m-Y" }}</td><td><a href="{% url 'invoice_detail' i.pk %}">{{ i.number }}</a></td><td>{{ i.get_invoice_type_display }}</td><td>{{ i.party.name }}</td><td>{{ i.notes }}</td><td class="n">{{ i.taxable_value|inr }}</td><td class="n">{{ i.total|inr }}</td></tr>
+  {% empty %}<tr><td colspan="7">No bills.</td></tr>{% endfor %}
+  <tr><td colspan="5">Total sales (net of returns)</td><td class="n">{{ detail.sales_taxable|inr }}</td><td class="n">{{ detail.sales_total|inr }}</td></tr>
+  <tr class="grand"><td colspan="5">Total purchases (net of returns)</td><td class="n">{{ detail.purch_taxable|inr }}</td><td class="n">{{ detail.purch_total|inr }}</td></tr>
+</table></div>
+<div class="card sheet"><h3 style="margin-top:0">Payments received and made</h3><table>
+  <tr><th>Date</th><th>Type</th><th>Party</th><th>Mode</th><th>Remarks</th><th class="n">Amount</th></tr>
+  {% for p in detail.payments %}<tr><td>{{ p.date|date:"d-m-Y" }}</td><td>{{ p.get_direction_display }}</td><td>{{ p.party.name }}</td><td>{{ p.get_mode_display }}</td><td>{{ p.narration }}</td><td class="n">{{ p.amount|inr }}</td></tr>
+  {% empty %}<tr><td colspan="6">No payments.</td></tr>{% endfor %}
+  <tr><td colspan="5">Total received</td><td class="n">{{ detail.received|inr }}</td></tr>
+  <tr class="grand"><td colspan="5">Total paid</td><td class="n">{{ detail.paid|inr }}</td></tr>
+</table></div>
+<div class="card sheet"><h3 style="margin-top:0">Expenses</h3><table>
+  <tr><th>Date</th><th>Head</th><th>Paid to</th><th>Remarks</th><th class="n">Amount</th></tr>
+  {% for e in detail.expenses %}<tr><td>{{ e.date|date:"d-m-Y" }}</td><td>{{ e.head.name }}</td><td>{{ e.payee }}</td><td>{{ e.narration }}</td><td class="n">{{ e.amount|inr }}</td></tr>
+  {% empty %}<tr><td colspan="5">No expenses.</td></tr>{% endfor %}
+  <tr class="grand"><td colspan="4">Total</td><td class="n">{{ detail.expenses_total|inr }}</td></tr>
+</table></div>
+{% endif %}
+{% endblock %}

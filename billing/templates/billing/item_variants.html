@@ -1,0 +1,43 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}{{ item.name }} sizes{% endblock %}
+{% block content %}
+<div class="actions no-print"><a class="btn secondary" href="{% url 'item_list' %}">&larr; Items</a>
+  <a class="btn" href="{% url 'barcode_labels' %}?item={{ item.pk }}">Print labels for this item</a></div>
+<h2>{{ item }}</h2>
+<p style="color:var(--mute);margin-top:0">HSN {{ item.hsn_code }} &middot; sale price &#8377;{{ item.sale_price|inr }}</p>
+
+<div class="card scroll">
+  <table>
+    <tr><th>Size / colour</th><th>Barcode</th><th class="n">In stock</th><th></th></tr>
+    {% for r in rows %}
+    <tr {% if not r.v.is_active %}style="opacity:.5"{% endif %}>
+      <td>{{ r.v.label }}{% if not r.v.is_active %} <small>(hidden)</small>{% endif %}</td>
+      <td>{{ r.v.barcode|default:"&mdash;" }}{% if r.v.barcode and not r.ean %} <small style="color:var(--bad)">not printable as a barcode (needs 12 or 13 digits)</small>{% endif %}</td>
+      <td class="n">{{ r.qty }}</td>
+      <td><form method="post" action="{% url 'variant_delete' item.pk r.v.pk %}" onsubmit="return confirm('Remove {{ r.v.label }}?')">{% csrf_token %}<button class="link">Remove</button></form></td>
+    </tr>
+    {% empty %}<tr><td colspan="4">No sizes or colours yet. Add them below.</td></tr>{% endfor %}
+  </table>
+  <form method="post" action="{% url 'variant_barcodes' item.pk %}" style="margin-top:8px">{% csrf_token %}<button class="btn secondary">Make missing barcodes</button></form>
+</div>
+
+<form method="post" action="{% url 'variant_bulk' item.pk %}" class="card">{% csrf_token %}
+  <h3 style="margin-top:0">Add many at once</h3>
+  <p style="color:var(--mute);margin-top:0">Type sizes and colours separated by commas. Every size is combined with every colour, and each gets its own barcode. Leave colours empty if the item has sizes only.</p>
+  <div class="row">
+    <label>Sizes <input name="sizes" placeholder="S, M, L, XL, XXL"></label>
+    <label>Colours <input name="colors" placeholder="Black, Navy, White"></label>
+  </div>
+  <button class="btn">Add</button>
+</form>
+
+<form method="post" action="{% url 'variant_add' item.pk %}" class="card">{% csrf_token %}
+  <h3 style="margin-top:0">Add one</h3>
+  <div class="row">
+    <label>Size <input name="size" maxlength="20"></label>
+    <label>Colour <input name="color" maxlength="40"></label>
+    <label>Barcode <small>(leave empty to make one)</small> <input name="barcode" maxlength="50" inputmode="numeric"></label>
+  </div>
+  <button class="btn">Add</button>
+</form>
+{% endblock %}

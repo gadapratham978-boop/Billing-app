@@ -1,0 +1,106 @@
+{% extends "billing/base.html" %}
+{% block title %}New {{ doc_label }}{% endblock %}
+{% block content %}
+<h2>New {{ doc_label|lower }}</h2>
+<form method="post" id="ord-form">{% csrf_token %}
+<input type="hidden" name="doc_type" value="{{ doc_type }}">
+<div class="card">
+  <div class="row">
+    <label>Date <input type="date" name="date" value="{{ today|date:'Y-m-d' }}" required></label>
+    <label>{% if doc_type == "QUOTATION" %}Valid until{% elif doc_type == "PURCHASE_ORDER" %}Expected by{% else %}Deliver by{% endif %}
+      <input type="date" name="due_date"></label>
+  </div>
+  <label>{% if doc_type == "PURCHASE_ORDER" %}Supplier{% else %}Customer{% endif %}
+    <select name="party" id="party" required><option value="">Select&hellip;</option>
+      {% for p in parties %}<option value="{{ p.id }}">{{ p }}</option>{% endfor %}</select></label>
+  <label>Place of supply
+    <select name="place_of_supply" id="pos">{% for code,name in states %}<option value="{{ code }}">{{ code }} - {{ name }}</option>{% endfor %}</select></label>
+  {% if doc_type == "DELIVERY_NOTE" %}<label>Vehicle no. <input name="vehicle_no" maxlength="20"></label>
+  <label>Transport / LR no. <input name="transport" maxlength="100"></label>{% endif %}
+  <label>{% if doc_type == "PURCHASE_ORDER" %}Our reference{% else %}Their order / reference number{% endif %} <input name="reference" maxlength="100"></label>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">Items</h3>
+  <div id="rows"></div>
+  <button type="button" class="btn secondary" id="add">+ Add item</button>
+</div>
+<div class="card"><label style="margin:0">Remarks / terms <input name="remarks" maxlength="300" placeholder="e.g. Payment within 30 days. Prices valid for 15 days."></label></div>
+<div class="card total">Approx. total: <b>&#8377; <span id="total">0.00</span></b></div>
+<div class="actions"><button class="btn">Save {{ doc_label|lower }}</button></div>
+</form>
+
+<template id="row-tpl">
+  <div class="line">
+    <select name="item" class="item"><option value="">Select item&hellip;</option>{% for it in item_list %}<option value="{{ it.id }}">{{ it }}</option>{% endfor %}</select>
+    <input name="desc" placeholder="Size / colour / note (optional)" style="margin-top:6px">
+    <div class="grid3" style="margin-top:6px">
+      <label>Qty <input name="qty" type="number" step="0.001" min="0" value="1" class="qty"></label>
+      <label>Rate <input name="rate" type="number" step="0.01" min="0" class="rate"></label>
+      <label>Disc % <input name="disc" type="number" step="0.01" min="0" max="100" value="0" class="disc"></label>
+    </div>
+    <div class="meta"><span class="hsn"></span><span class="ltotal"></span><button type="button" class="link remove">Remove</button></div>
+  </div>
+</template>
+{{ item_data|json_script:"item-data" }}
+{{ slab|json_script:"slab-data" }}
+{{ party_states|json_script:"party-states" }}
+{{ prefill|json_script:"prefill" }}
+<script>
+(function () {
+  const ITEMS = JSON.parse(document.getElementById('item-data').textContent);
+  const PSTATE = JSON.parse(document.getElementById('party-states').textContent);
+  const PRE = JSON.parse(document.getElementById('prefill').textContent);
+  const COMPANY_STATE = "{{ company.state_code }}";
+  const IS_PURCHASE = "{{ doc_type }}" === "PURCHASE_ORDER";
+  const form = document.getElementById('ord-form'), rows = document.getElementById('rows');
+  const tpl = document.getElementById('row-tpl'), partySel = document.getElementById('party'), posSel = document.getElementById('pos');
+
+  function setPos() { posSel.value = IS_PURCHASE ? COMPANY_STATE : (PSTATE[partySel.value] || COMPANY_STATE); }
+  const SLAB = JSON.parse(document.getElementById('slab-data').textContent);
+  function rateFor(it, price) {
+    // returns [GST %, true when the price rule chose it]
+    const base = parseFloat(it.gst);
+    if (!SLAB.enabled) return [base, false];
+    if (SLAB.prefixes.length && !SLAB.prefixes.some(function (p) { return it.hsn.indexOf(p) === 0; })) return [base, false];
+    const perPiece = it.unit === 'DZN' ? price / 12 : price;
+    return [perPiece <= parseFloat(SLAB.limit) ? parseFloat(SLAB.low) : parseFloat(SLAB.high), true];
+  }
+  function gstLabel(it, price) {
+    const g = rateFor(it, price);
+    return 'HSN ' + it.hsn + ' \u00B7 GST ' + g[0] + '%' + (g[1] ? ' (auto)' : '');
+  }
+  function recalc() {
+    let total = 0;
+    rows.querySelectorAll('.line').forEach(function (l) {
+      const it = ITEMS[l.querySelector('.item').value];
+      const q = parseFloat(l.querySelector('.qty').value) || 0, r = parseFloat(l.querySelector('.rate').value) || 0, d = parseFloat(l.querySelector('.disc').value) || 0;
+      let t = 0; if (it) t = q * r * (1 - d / 100) * (1 + rateFor(it, r)[0] / 100);
+      l.querySelector('.hsn').textContent = it ? gstLabel(it, r) : '';
+      l.querySelector('.ltotal').textContent = t ? '\u2248 \u20B9' + t.toMoney() : ''; total += t;
+    });
+    document.getElementById('total').textContent = total.toMoney();
+  }
+  function addRow(vals) {
+    const node = tpl.content.cloneNode(true), line = node.querySelector('.line');
+    rows.appendChild(node);
+    const sel = line.querySelector('.item');
+    function showHsn() { const it = ITEMS[sel.value]; line.querySelector('.hsn').textContent = it ? gstLabel(it, parseFloat(line.querySelector('.rate').value) || 0) : ''; }
+    sel.addEventListener('change', function () {
+      const it = ITEMS[sel.value]; if (it) line.querySelector('.rate').value = IS_PURCHASE ? it.purchase : it.sale; showHsn(); recalc();
+    });
+    line.addEventListener('input', recalc);
+    line.querySelector('.remove').addEventListener('click', function () { line.remove(); recalc(); });
+    if (vals) {
+      sel.value = vals.item; line.querySelector('[name=desc]').value = vals.desc; line.querySelector('.qty').value = vals.qty;
+      line.querySelector('.rate').value = vals.rate; line.querySelector('.disc').value = vals.disc; showHsn();
+    }
+  }
+  partySel.addEventListener('change', setPos);
+  document.getElementById('add').addEventListener('click', function () { addRow(); });
+  Object.keys(PRE.fields).forEach(function (k) { const el = form.elements[k]; if (el) el.value = PRE.fields[k]; });
+  if (!PRE.fields.place_of_supply) setPos();
+  if (PRE.rows.length) PRE.rows.forEach(addRow); else addRow();
+  recalc();
+})();
+</script>
+{% endblock %}

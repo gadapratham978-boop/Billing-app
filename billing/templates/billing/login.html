@@ -1,0 +1,13 @@
+{% extends "billing/base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="card" style="max-width:380px;margin:40px auto">
+  <h2>Log in</h2>
+  <form method="post">{% csrf_token %}
+    {% if form.errors %}<div class="msg error">Wrong username or password.</div>{% endif %}
+    <label>Username <input name="username" autofocus autocomplete="username"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+    <button class="btn" style="width:100%">Log in</button>
+  </form>
+</div>
+{% endblock %}

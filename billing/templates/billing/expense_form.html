@@ -1,0 +1,65 @@
+{% extends "billing/base.html" %}
+{% block title %}New expense{% endblock %}
+{% block content %}
+<h2>New expense</h2>
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <label>Expense head
+    <select name="head" required>
+      <option value="">Select head&hellip;</option>
+      {% for h in heads %}<option value="{{ h.id }}" {% if h.id|stringformat:"s" == initial.head %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+    </select></label>
+  <div class="row">
+    <label>Amount (&#8377;) <input name="amount" type="number" step="0.01" min="0.01" value="{{ initial.amount }}" required></label>
+    <label>Date <input name="date" type="date" value="{{ initial.date }}" required></label>
+  </div>
+  <div class="row">
+    <label>Paid by
+      <select name="mode">
+        {% for v,l in modes %}<option value="{{ v }}" {% if v == initial.mode %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select></label>
+    <label>Paid to (name)
+      <input name="payee" value="{{ initial.payee }}" placeholder="e.g. Ravi Transport"></label>
+  </div>
+  <label>Bank account <small>(for cheque / UPI / bank transfer; leave blank for the default bank)</small>
+    <select name="bank">
+      <option value="">Default bank</option>
+      {% for b in banks %}<option value="{{ b.id }}" {% if b.id|stringformat:"s" == initial.bank %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+    </select></label>
+  <div class="card" style="background:#f7f9fc">
+    <b>GST on this bill</b> <small style="color:var(--mute)">(leave the rate at 0 if the bill has no GST)</small>
+    <div class="row">
+      <label>GST rate included in the amount (%)
+        <select name="gst_rate">
+          {% for r in gst_rates %}<option value="{{ r }}" {% if r == initial.gst_rate %}selected{% endif %}>{{ r }}%</option>{% endfor %}
+        </select></label>
+      <label>Supplier's GSTIN <small>(needed to claim the credit)</small>
+        <input name="supplier_gstin" value="{{ initial.supplier_gstin }}" maxlength="15" style="text-transform:uppercase"></label>
+    </div>
+    <div class="row">
+      <label>Supplier's bill number <input name="bill_no" value="{{ initial.bill_no }}" maxlength="30"></label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:22px">
+        <input type="checkbox" name="itc_blocked" value="1" style="width:auto" {% if initial.itc_blocked %}checked{% endif %}>
+        <span>Input credit not allowed <small>(GST becomes part of the cost)</small></span></label>
+    </div>
+    <small style="color:var(--mute)">The amount above is what you paid, GST included. The GST part is shown as Input GST and set against your output tax.</small>
+  </div>
+  <label>Party (only if buying on credit, so it shows in their ledger)
+    <select name="party">
+      <option value="">&mdash;</option>
+      {% for p in parties %}<option value="{{ p.id }}" {% if p.id|stringformat:"s" == initial.party %}selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select></label>
+  <label>Reference (UTR / cheque / receipt no.) <input name="reference" value="{{ initial.reference }}"></label>
+  <label>Division <small>(brand or client this cost is for)</small>
+    <select name="division"><option value="">None</option>
+      {% for d in divisions %}<option value="{{ d.id }}" {% if d.id|stringformat:"s" == initial.division %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+  <label>Remarks <input name="narration" maxlength="300" value="{{ initial.narration }}" placeholder="e.g. Freight for Mumbai consignment"></label>
+  <label>Receipt photo / PDF (optional)
+    <input type="file" name="receipt" accept="image/*,application/pdf"></label>
+  <button class="btn">Save expense</button>
+</form>
+
+<form method="post" action="{% url 'expense_head_add' %}" class="card row">{% csrf_token %}
+  <label style="margin:0">Need a new head? <input name="name" placeholder="e.g. Courier charges" maxlength="100"></label>
+  <button class="btn secondary" style="align-self:end">Add head</button>
+</form>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "billing/base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h2>Reports</h2>
+<div class="grid">
+  <a class="card" href="{% url 'report_pl' %}" style="color:inherit"><b>Profit &amp; Loss</b><br><small style="color:var(--mute)">Sales, cost of goods, expenses by head and net profit for any period.</small></a>
+  <a class="card" href="{% url 'report_bs' %}" style="color:inherit"><b>Balance Sheet</b><br><small style="color:var(--mute)">What the business owns and owes on any date.</small></a>
+  <a class="card" href="{% url 'report_division' %}" style="color:inherit"><b>Division report</b><br><small style="color:var(--mute)">Sales, purchases, expenses, receipts and profit for each brand or client.</small></a>
+  <a class="card" href="{% url 'report_outstanding_division' %}" style="color:inherit"><b>Outstanding by division</b><br><small style="color:var(--mute)">Billed, received and still-to-collect (and to pay) for each brand or client.</small></a>
+  <a class="card" href="{% url 'report_cashflow' %}" style="color:inherit"><b>Cash flow</b><br><small style="color:var(--mute)">Money in, money out and closing cash + bank balance, month by month.</small></a>
+  <a class="card" href="{% url 'report_salesman' %}" style="color:inherit"><b>Salesman report</b><br><small style="color:var(--mute)">Sales, still-to-collect and commission for each salesman.</small></a>
+  {% if 'audit' in request.perms %}<a class="card" href="{% url 'audit_log' %}" style="color:inherit"><b>Audit log</b><br><small style="color:var(--mute)">Who changed, cancelled or deleted what, and when.</small></a>{% endif %}
+  <a class="card" href="{% url 'report_sales' %}" style="color:inherit"><b>Sales report</b><br><small style="color:var(--mute)">Quantity, taxable value, GST and total sold, by item, customer, month or bill. Also: <a href="{% url 'report_sales' %}?view=gst">GST split</a> (CGST / SGST / IGST) <a href="{% url 'report_sales' %}?view=rates">rate-wise</a> and the full <a href="{% url 'report_sales' %}?view=register">sales register</a>.</small></a>
+  <a class="card" href="{% url 'report_profit_item' %}" style="color:inherit"><b>Profit by item</b><br><small style="color:var(--mute)">Which items make money, and at what margin.</small></a>
+  <a class="card" href="{% url 'report_profit_customer' %}" style="color:inherit"><b>Profit by customer</b><br><small style="color:var(--mute)">Which customers are most profitable.</small></a>
+  <a class="card" href="{% url 'report_hsn' %}" style="color:inherit"><b>HSN-wise sales</b><br><small style="color:var(--mute)">Sales and GST for every HSN code, month by month and year by year.</small></a>
+  <a class="card" href="{% url 'report_ageing' %}" style="color:inherit"><b>Outstanding ageing</b><br><small style="color:var(--mute)">Unpaid bills by age, for customers and suppliers.</small></a>
+  <a class="card" href="{% url 'stock_list' %}" style="color:inherit"><b>Stock summary</b><br><small style="color:var(--mute)">Quantity and value of every item.</small></a>
+  <a class="card" href="{% url 'gst_home' %}" style="color:inherit"><b>GST returns</b><br><small style="color:var(--mute)">GSTR-1 export and GSTR-3B working sheet.</small></a>
+  <a class="card" href="{% url 'daybook' %}" style="color:inherit"><b>Day book</b><br><small style="color:var(--mute)">Every entry made on a day or between dates.</small></a>
+  <a class="card" href="{% url 'cash_book' %}" style="color:inherit"><b>Cash book</b><br><small style="color:var(--mute)">Cash received and paid with running balance.</small></a>
+  <a class="card" href="{% url 'banking_home' %}" style="color:inherit"><b>Bank books &amp; reconciliation</b><br><small style="color:var(--mute)">Bank statements, cheques and reconciliation.</small></a>
+  <a class="card" href="{% url 'order_pending' %}" style="color:inherit"><b>Pending orders</b><br><small style="color:var(--mute)">What is still to be supplied to customers, and still to arrive from suppliers.</small></a>
+  <a class="card" href="{% url 'report_tb' %}" style="color:inherit"><b>Trial Balance</b><br><small style="color:var(--mute)">Every ledger balance. A quick check that the books tally.</small></a>
+  <a class="card" href="{% url 'stock_value' %}" style="color:inherit"><b>Stock value</b><br><small style="color:var(--mute)">Enter the value of unsold goods so profit is calculated correctly.</small></a>
+  <a class="card" href="{% url 'expense_list' %}" style="color:inherit"><b>Expenses</b><br><small style="color:var(--mute)">Spending by head, with Excel download.</small></a>
+  <a class="card" href="{% url 'party_list' %}" style="color:inherit"><b>Party balances &amp; ledgers</b><br><small style="color:var(--mute)">Who owes you and whom you owe.</small></a>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "billing/base.html" %}
+{% block title %}GSTIN checker{% endblock %}
+{% block content %}
+<h2>GSTIN checker</h2>
+<form method="get" class="card row">
+  <label>GSTIN <input name="g" value="{{ value }}" maxlength="15" style="text-transform:uppercase" placeholder="e.g. 36ABCDE1234F1Z5" autofocus></label>
+  <button class="btn">Check</button>
+</form>
+{% if result %}
+<div class="card" style="border-left:4px solid {% if result.ok %}#15803d{% else %}#b91c1c{% endif %}">
+  {% if result.ok %}
+  <b style="color:#15803d">&#10003; This GSTIN is correct in format.</b>
+  <p>State: <b>{{ result.state_code }} &ndash; {{ result.state }}</b><br>PAN inside it: <b>{{ result.pan }}</b></p>
+  {% if result.party %}<p>Saved party: <a href="{% url 'party_ledger' result.party.pk %}">{{ result.party.name }}</a></p>{% endif %}
+  <small style="color:var(--mute)">This checks the format and the check character only. It does not confirm the business is active on the GST portal.</small>
+  {% else %}
+  <b style="color:#b91c1c">&#10007; Not a valid GSTIN.</b>
+  <p>{{ result.message }}</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

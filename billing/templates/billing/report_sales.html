@@ -1,0 +1,80 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Sales report{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<div class="no-print" style="margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+  {% with f=start|date:'Y-m-d' t=end|date:'Y-m-d' %}
+  <b>Show:</b>
+  <a class="btn {% if doc != 'sale' %}secondary{% endif %}" href="?doc=sale&view={{ view }}&rows={% if per_bill %}bill{% else %}line{% endif %}&by={{ by }}&rby={{ rby }}&from={{ f }}&to={{ t }}">Sales</a>
+  <a class="btn {% if doc != 'return' %}secondary{% endif %}" href="?doc=return&view={{ view }}&rows={% if per_bill %}bill{% else %}line{% endif %}&by={{ by }}&rby={{ rby }}&from={{ f }}&to={{ t }}">Sales returns</a>
+  <span style="width:14px"></span>
+  <a class="btn {% if view != 'summary' %}secondary{% endif %}" href="?doc={{ doc }}&view=summary&by={{ by }}&from={{ f }}&to={{ t }}">Summary</a>
+  <a class="btn {% if view != 'detailed' %}secondary{% endif %}" href="?doc={{ doc }}&view=detailed&from={{ f }}&to={{ t }}">Detailed (every sale)</a>
+  <a class="btn {% if view != 'gst' %}secondary{% endif %}" href="?doc={{ doc }}&view=gst&from={{ f }}&to={{ t }}">GST split (CGST / SGST / IGST)</a>
+  <a class="btn {% if view != 'rates' %}secondary{% endif %}" href="?doc={{ doc }}&view=rates&from={{ f }}&to={{ t }}">Rate-wise CGST / SGST / IGST</a>
+  <a class="btn {% if view != 'register' %}secondary{% endif %}" href="?doc={{ doc }}&view=register&from={{ f }}&to={{ t }}">Sales register (all columns)</a>
+  {% endwith %}
+</div>
+<form method="get" class="card row no-print">
+  <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="doc" value="{{ doc }}">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  {% if view == "detailed" %}<label>Show <select name="rows"><option value="line" {% if not per_bill %}selected{% endif %}>Every item line</option><option value="bill" {% if per_bill %}selected{% endif %}>One row per bill (grouped)</option></select></label>{% endif %}
+  {% if view == "gst" %}<label>Show <select name="rows"><option value="bill" {% if per_bill %}selected{% endif %}>One row per bill</option><option value="line" {% if not per_bill %}selected{% endif %}>Every item line</option></select></label>{% endif %}
+  {% if view == "summary" %}<label>Group by <select name="by">{% for k, v in bys %}<option value="{{ k }}" {% if k == by %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>{% endif %}
+  {% if view == "rates" %}<label>Group by <select name="rby">{% for k, v in rbys %}<option value="{{ k }}" {% if k == rby %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>{% endif %}
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  {% for lbl, s, e in periods %}<a href="?{{ keep }}&from={{ s|date:'Y-m-d' }}&to={{ e|date:'Y-m-d' }}" style="margin-right:12px">{{ lbl }}</a>{% endfor %}
+</div>
+<div class="card sheet">
+  <div class="inv-head"><div><h1>{{ company.name }}</h1>
+    <div><b>{{ doc_label }}</b> &middot; {% if view == "detailed" %}Sales report &ndash; detailed (every sale){% elif view == "gst" %}Sales report &ndash; GST split into CGST, SGST and IGST{% elif view == "register" %}Sales register &ndash; every bill with all figures{% elif view == "rates" %}Sales report &ndash; rate-wise CGST, SGST and IGST{% if rby != "none" %} by {{ rby_label|lower }}{% endif %}{% else %}Sales report &ndash; summary by {{ by_label|lower }}{% endif %}</div></div>
+    <div class="right">{{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }}</div></div>
+  <div class="scroll"><table>
+  {% if view == "detailed" %}
+    <tr><th>Date</th><th>Bill no.</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Taxable value</th><th class="n">GST</th><th class="n">Invoice value</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.date|date:"d-m-Y" }}</td><td><a href="{% url 'invoice_detail' r.pk %}">{{ r.number }}</a>{% if r.kind == "Return" %} <small>(return)</small>{% endif %}</td><td>{{ r.party }}</td><td>{{ r.item }}</td>
+      <td class="n">{{ r.qty|floatformat:"-3" }}</td><td class="n">{% if r.rate is not None %}{{ r.rate|inr }}{% endif %}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.gst|inr }}</td><td class="n">{{ r.total|inr }}</td></tr>
+    {% empty %}<tr><td colspan="9">No {{ doc_label|lower }} in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="4">Total</td><td class="n">{{ tot.qty|floatformat:"-3" }}</td><td></td><td class="n">{{ tot.taxable|inr }}</td><td class="n">{{ tot.gst|inr }}</td><td class="n">{{ tot.total|inr }}</td></tr>
+  {% elif view == "gst" %}
+    <tr><th>Date</th><th>Bill no.</th><th>Customer</th><th>GSTIN</th>{% if not per_bill %}<th>Item</th>{% endif %}<th>GST rate</th><th class="n">Qty</th><th class="n">Taxable value</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th><th class="n">Total GST</th><th class="n">Invoice value</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.date|date:"d-m-Y" }}</td><td><a href="{% url 'invoice_detail' r.pk %}">{{ r.number }}</a>{% if r.kind == "Return" %} <small>(return)</small>{% endif %}</td><td>{{ r.party }}</td><td>{{ r.gstin }}</td>{% if not per_bill %}<td>{{ r.item }}</td>{% endif %}<td>{{ r.rate_text }}</td>
+      <td class="n">{{ r.qty|floatformat:"-3" }}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.cgst|inr }}</td><td class="n">{{ r.sgst|inr }}</td><td class="n">{{ r.igst|inr }}</td><td class="n">{{ r.gst|inr }}</td><td class="n">{{ r.total|inr }}</td></tr>
+    {% empty %}<tr><td colspan="13">No {{ doc_label|lower }} in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="{% if per_bill %}5{% else %}6{% endif %}">Total</td><td class="n">{{ tot.qty|floatformat:"-3" }}</td><td class="n">{{ tot.taxable|inr }}</td><td class="n">{{ tot.cgst|inr }}</td><td class="n">{{ tot.sgst|inr }}</td><td class="n">{{ tot.igst|inr }}</td><td class="n">{{ tot.gst|inr }}</td><td class="n">{{ tot.total|inr }}</td></tr>
+  {% elif view == "register" %}
+    <tr><th>Invoice type</th><th>Source of supply</th><th>Place of supply</th><th>Date</th><th>Voucher no.</th><th>Party name</th><th class="n">Gross amount</th><th class="n">Discount to party</th><th class="n">Taxable amount</th><th class="n">Tax amount</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th><th class="n">Adjustment</th><th class="n">Round off</th><th class="n">Invoice total</th><th>Remarks</th><th>Division</th><th>Narration</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.itype }}</td><td>{{ r.source }}</td><td>{{ r.place }}</td><td>{{ r.date|date:"d-m-Y" }}</td><td><a href="{% url 'invoice_detail' r.pk %}">{{ r.number }}</a>{% if r.kind == "Return" %} <small>(return)</small>{% endif %}</td><td>{{ r.party }}</td>
+      <td class="n">{{ r.gross|inr }}</td><td class="n">{{ r.discount|inr }}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.tax|inr }}</td><td class="n">{{ r.cgst|inr }}</td><td class="n">{{ r.sgst|inr }}</td><td class="n">{{ r.igst|inr }}</td><td class="n">{{ r.adjustment|inr }}</td><td class="n">{{ r.round_off|inr }}</td><td class="n">{{ r.total|inr }}</td><td>{{ r.remarks }}</td><td>{{ r.division }}</td><td>{{ r.narration }}</td></tr>
+    {% empty %}<tr><td colspan="19">No {{ doc_label|lower }} in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="6">Total</td><td class="n">{{ tot.gross|inr }}</td><td class="n">{{ tot.discount|inr }}</td><td class="n">{{ tot.taxable|inr }}</td><td class="n">{{ tot.tax|inr }}</td><td class="n">{{ tot.cgst|inr }}</td><td class="n">{{ tot.sgst|inr }}</td><td class="n">{{ tot.igst|inr }}</td><td class="n">{{ tot.adjustment|inr }}</td><td class="n">{{ tot.round_off|inr }}</td><td class="n">{{ tot.total|inr }}</td><td colspan="3"></td></tr>
+  {% elif view == "rates" %}
+    <tr>{% if rby != "none" %}<th rowspan="2">{{ rby_label }}</th>{% endif %}<th rowspan="2">GST rate</th><th class="n" colspan="5" style="text-align:center">Sales with CGST + SGST (same state)</th><th class="n" colspan="3" style="text-align:center">Sales with IGST (other state)</th><th class="n" rowspan="2">Total GST</th><th class="n" rowspan="2">Invoice value</th></tr>
+    <tr><th class="n">Taxable value</th><th class="n">CGST %</th><th class="n">CGST amount</th><th class="n">SGST %</th><th class="n">SGST amount</th><th class="n">Taxable value</th><th class="n">IGST %</th><th class="n">IGST amount</th></tr>
+    {% for r in rows %}
+    <tr>{% if rby != "none" %}<td>{{ r.group }}</td>{% endif %}<td><b>{{ r.rate_text }}</b></td>
+      <td class="n">{{ r.intra|inr }}</td><td class="n">{{ r.cgst_rate }}</td><td class="n">{{ r.cgst|inr }}</td><td class="n">{{ r.sgst_rate }}</td><td class="n">{{ r.sgst|inr }}</td>
+      <td class="n">{{ r.inter|inr }}</td><td class="n">{{ r.igst_rate }}</td><td class="n">{{ r.igst|inr }}</td><td class="n">{{ r.gst|inr }}</td><td class="n">{{ r.total|inr }}</td></tr>
+    {% empty %}<tr><td colspan="12">No {{ doc_label|lower }} in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="{% if rby != 'none' %}2{% else %}1{% endif %}">Total</td><td class="n">{{ tot.intra|inr }}</td><td></td><td class="n">{{ tot.cgst|inr }}</td><td></td><td class="n">{{ tot.sgst|inr }}</td><td class="n">{{ tot.inter|inr }}</td><td></td><td class="n">{{ tot.igst|inr }}</td><td class="n">{{ tot.gst|inr }}</td><td class="n">{{ tot.total|inr }}</td></tr>
+  {% else %}
+    <tr><th>{{ by_label }}</th><th class="n">Quantity</th><th class="n">Taxable value</th><th class="n">GST</th><th class="n">Invoice value</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.name }}</td><td class="n">{{ r.qty|floatformat:"-3" }}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.gst|inr }}</td><td class="n">{{ r.total|inr }}</td></tr>
+    {% empty %}<tr><td colspan="5">No {{ doc_label|lower }} in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td>Total</td><td class="n">{{ tot.qty|floatformat:"-3" }}</td><td class="n">{{ tot.taxable|inr }}</td><td class="n">{{ tot.gst|inr }}</td><td class="n">{{ tot.total|inr }}</td></tr>
+  {% endif %}
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">This report shows {% if doc == "return" %}sales returns (credit notes) only; sales are in the Sales report{% else %}sales only; sales returns (credit notes) are in the Sales returns report{% endif %}. Cancelled bills and proforma invoices are left out. Invoice value is the line value before the bill's round-off.{% if view == "register" %} Discount to party is the item discounts plus the whole-bill discount entered on the bill; Gross amount less Discount gives the Taxable amount. Invoice total = Taxable + Tax + Adjustment + Round off.{% endif %}{% if view == "rates" %} Each GST rate shows the taxable value on which CGST and SGST (half the rate each) were charged on same-state sales, and separately the taxable value on which IGST (the full rate) was charged on other-state sales.{% endif %}</p>
+  <p class="no-print"><a href="?{{ keep }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&format=csv">Download as Excel (CSV)</a></p>
+</div>
+{% endblock %}

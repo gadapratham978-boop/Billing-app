@@ -1,0 +1,25 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Outstanding ageing{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+  <a class="btn {% if kind == 'receivable' %}{% else %}secondary{% endif %}" href="?kind=receivable">Customers (to receive)</a>
+  <a class="btn {% if kind == 'payable' %}{% else %}secondary{% endif %}" href="?kind=payable">Suppliers (to pay)</a>
+</div>
+<div class="card sheet">
+  <div class="inv-head"><div><h1>{% if kind == "payable" %}Payables{% else %}Receivables{% endif %} ageing</h1></div>
+    <div class="right">As on {{ today|date:"d-m-Y" }}</div></div>
+  <div class="scroll"><table>
+    <tr><th>Party</th><th class="n">Opening balance</th>{% for l in labels %}<th class="n">{{ l }}</th>{% endfor %}<th class="n">Total</th></tr>
+    {% for r in rows %}
+    <tr><td><a href="{% url 'party_ledger' r.party.pk %}">{{ r.party.name }}</a>{% if r.party.phone %}<br><small style="color:var(--mute)">{{ r.party.phone }}</small>{% endif %}</td>
+      <td class="n">{% if r.opening %}{{ r.opening|inr }}{% endif %}</td>
+      {% for c in r.cols %}<td class="n {% if forloop.counter0 >= 2 and c %}neg{% endif %}">{% if c %}{{ c|inr }}{% endif %}</td>{% endfor %}
+      <td class="n"><b>{{ r.total|inr }}</b></td></tr>
+    {% empty %}<tr><td colspan="7">Nothing outstanding.</td></tr>{% endfor %}
+    <tr class="grand"><td>Total</td><td class="n">{{ opening_total|inr }}</td>{% for c in col_totals %}<td class="n">{{ c|inr }}</td>{% endfor %}<td class="n">{{ grand|inr }}</td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Counted by days since the bill date, bill by bill. The opening balance is the amount brought forward from before your books started; it is still unpaid until payments are set against it. Payments are set against the opening balance first, then the oldest bills.</p>
+</div>
+{% endblock %}

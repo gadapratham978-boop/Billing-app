@@ -1,0 +1,42 @@
+{% extends "billing/base.html" %}
+{% block title %}Shipping addresses - {{ party.name }}{% endblock %}
+{% block content %}
+<h2>Shipping addresses: {{ party.name }}</h2>
+<div class="actions">
+  <a class="btn secondary" href="{% url 'party_edit' party.pk %}">&larr; Edit party</a>
+  <a class="btn secondary" href="{% url 'party_ledger' party.pk %}">Party ledger</a>
+</div>
+<p style="color:var(--mute);margin-top:0">The default address is filled in as the ship-to on this party&rsquo;s bills (you can pick another saved address or type a different one on the bill).</p>
+<form method="post" class="card">{% csrf_token %}
+  <h3 style="margin-top:0">{% if edit %}Edit address{% else %}Add a shipping address{% endif %}</h3>
+  {% if edit %}<input type="hidden" name="id" value="{{ edit.pk }}">{% endif %}
+  {% with e=edit|default:form %}
+  <div class="row">
+    <label>Label <input name="label" maxlength="60" required placeholder="e.g. Warehouse" value="{{ e.label }}"></label>
+    <label>Consignee name <small>(blank = party name)</small> <input name="name" maxlength="200" value="{{ e.name }}"></label>
+    <label>GSTIN <small>(or URP)</small> <input name="gstin" maxlength="15" value="{{ e.gstin }}"></label>
+  </div>
+  <label>Address <input name="address_line" maxlength="300" required value="{{ e.address_line }}"></label>
+  <div class="row">
+    <label>City <input name="city" maxlength="100" value="{{ e.city }}"></label>
+    <label>Pincode <input name="pincode" maxlength="6" value="{{ e.pincode }}"></label>
+    <label>State code <small>(blank = from GSTIN)</small> <input name="state_code" maxlength="2" value="{{ e.state_code }}"></label>
+    <label>Phone <input name="phone" maxlength="20" value="{{ e.phone }}"></label>
+  </div>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="is_default" value="1" style="width:auto" {% if e.is_default %}checked{% endif %}> Make this the default shipping address</label>
+  {% endwith %}
+  <button class="btn">{% if edit %}Save address{% else %}Add address{% endif %}</button>
+  {% if edit %}<a class="btn secondary" href="{% url 'party_addresses' party.pk %}">Cancel</a>{% endif %}
+</form>
+<div class="card scroll"><table>
+  <tr><th>Label</th><th>Consignee</th><th>GSTIN</th><th>Address</th><th>State</th><th></th></tr>
+  {% for a in rows %}
+  <tr><td>{{ a.label }}{% if a.is_default %} <b>(default)</b>{% endif %}</td><td>{{ a.name|default:party.name }}</td><td>{{ a.gstin }}</td>
+    <td>{{ a.address_line }}{% if a.city %}, {{ a.city }}{% endif %}{% if a.pincode %} - {{ a.pincode }}{% endif %}</td><td>{{ a.state_code }}</td>
+    <td><a href="?edit={{ a.pk }}">Edit</a>
+      {% if not a.is_default %}<form method="post" action="{% url 'party_address_action' party.pk a.pk %}" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="default"><button class="btn secondary">Make default</button></form>{% endif %}
+      <form method="post" action="{% url 'party_address_action' party.pk a.pk %}" style="display:inline" onsubmit="return confirm('Delete this address?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn secondary">Delete</button></form></td></tr>
+  {% empty %}<tr><td colspan="6">No shipping addresses yet. Bills use the party&rsquo;s own address.</td></tr>{% endfor %}
+  <tr class="grand"><td><b>Total addresses</b></td><td colspan="5"><b>{{ rows|length }}</b></td></tr>
+</table></div>
+{% endblock %}

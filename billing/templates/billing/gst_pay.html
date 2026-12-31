@@ -1,0 +1,59 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}GST payment{% endblock %}
+{% block content %}
+<div class="actions no-print"><a class="btn secondary" href="{% url 'gst_home' %}?month={{ month }}">&larr; GST returns</a></div>
+<h2>GST payment</h2>
+<form method="get" class="card row no-print">
+  <label>Tax payable as on <input type="date" name="as_on" value="{{ as_on|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+
+<div class="card scroll">
+  <h3 style="margin-top:0">Position as on {{ as_on|date:"d-m-Y" }}</h3>
+  <p style="color:var(--mute);margin-top:0">From your Output GST and Input GST ledgers, so it includes anything brought forward.</p>
+  <table>
+    <tr><th></th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th></tr>
+    <tr><td>Tax payable</td><td class="n">{{ liability.igst|inr }}</td><td class="n">{{ liability.cgst|inr }}</td><td class="n">{{ liability.sgst|inr }}</td></tr>
+    <tr><td>Input credit available</td><td class="n">{{ credit.igst|inr }}</td><td class="n">{{ credit.cgst|inr }}</td><td class="n">{{ credit.sgst|inr }}</td></tr>
+    <tr class="grand"><td>Cash to pay</td><td class="n">{{ plan.cash.igst|default:"0.00" }}</td><td class="n">{{ plan.cash.cgst|default:"0.00" }}</td><td class="n">{{ plan.cash.sgst|default:"0.00" }}</td></tr>
+    <tr><td>Earlier GST dues (GST Payable ledger)</td><td class="n" colspan="3">{{ old_owed|inr }}</td></tr>
+    <tr><td>Credit left over</td><td class="n">{{ plan.carry.igst|inr }}</td><td class="n">{{ plan.carry.cgst|inr }}</td><td class="n">{{ plan.carry.sgst|inr }}</td></tr>
+  </table>
+  <h4>Credit set against tax</h4>
+  <table>
+    {% for c, l, amt in plan.setoffs %}<tr><td>{{ c|upper }} credit against {{ l|upper }}</td><td class="n">{{ amt|inr }}</td></tr>
+    {% empty %}<tr><td>No credit to set off.</td><td></td></tr>{% endfor %}
+    <tr class="grand"><td>Total credit used / cash to pay</td><td class="n">{{ plan.itc_used|inr }} / {{ plan.cash_total|inr }}</td></tr>
+  </table>
+</div>
+
+<form method="post" class="card" onsubmit="return confirm('Record this GST payment in the ledgers?')">{% csrf_token %}
+  <h3 style="margin-top:0">Record the payment</h3>
+  <p style="color:var(--mute);margin-top:0">Do this after you have paid on the GST portal. It books the credit set-off and the cash paid, and your Output and Input GST ledgers are cleared by the same amounts.</p>
+  <input type="hidden" name="as_on" value="{{ as_on|date:'Y-m-d' }}">
+  <div class="row">
+    <label>Date paid <input type="date" name="date" value="{{ today|date:'Y-m-d' }}" required></label>
+    <label>Paid by
+      <select name="mode"><option value="BANK">Bank / net banking</option><option value="UPI">UPI</option><option value="CHEQUE">Cheque</option><option value="CASH">Cash</option></select></label>
+    <label>Bank account
+      <select name="bank"><option value="">Default bank</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
+  </div>
+  <label>Also pay earlier GST dues <small>(from the GST Payable ledger{% if old_owed %}, up to {{ old_owed|inr }}{% endif %})</small>
+    <input name="old_dues" value="0"></label>
+  <label>Challan (CPIN) number <input name="reference" maxlength="60"></label>
+  <button class="btn">Record GST payment</button>
+</form>
+
+<div class="card scroll">
+  <h3 style="margin-top:0">Earlier GST payments</h3>
+  <table>
+    <tr><th>Date</th><th>As on</th><th class="n">Credit used</th><th class="n">Cash paid</th><th>Challan</th><th></th></tr>
+    {% for h in history %}
+    <tr {% if h.cancelled_at %}style="opacity:.5;text-decoration:line-through"{% endif %}>
+      <td>{{ h.date|date:"d-m-Y" }}</td><td>{{ h.as_on|date:"d-m-Y" }}</td><td class="n">{{ h.itc_used|inr }}</td><td class="n">{{ h.cash_paid|inr }}</td><td>{{ h.reference }}</td>
+      <td>{% if not h.cancelled_at %}<form method="post" action="{% url 'gst_pay_cancel' h.pk %}" onsubmit="return confirm('Cancel this GST payment?')">{% csrf_token %}<button class="link">Cancel</button></form>{% else %}<small>Cancelled</small>{% endif %}</td>
+    </tr>
+    {% empty %}<tr><td colspan="6">No GST payments recorded yet.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

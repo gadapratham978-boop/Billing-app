@@ -1,0 +1,14 @@
+venv/
+backups/
+server/logs/
+__pycache__/
+*.pyc
+*.sqlite3
+*.db
+*.zip
+*.apk
+patch_settings.py
+/admin.py
+gsp_secrets.json
+secret_key.txt
+gsp_secrets.json

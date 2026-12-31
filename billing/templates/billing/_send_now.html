@@ -1,0 +1,4 @@
+{# Send straight from the app. Needs: kind, party_id, live (dict), optional line_id #}
+{% if live.wa or live.sms %}<form method="post" action="{% url 'message_send' %}" style="display:inline" onsubmit="return confirm('Send this message now?')">{% csrf_token %}
+<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="party" value="{{ party_id }}">{% if line_id %}<input type="hidden" name="line" value="{{ line_id }}">{% endif %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+{% if live.wa %}<button name="channel" value="wa" class="link" style="font:inherit;padding:0;margin:0 6px 0 0;cursor:pointer" title="Send the WhatsApp message now, without opening WhatsApp">Send WhatsApp now</button>{% endif %}{% if live.sms %}<button name="channel" value="sms" class="link" style="font:inherit;padding:0;margin:0 6px 0 0;cursor:pointer" title="Send the SMS now">Send SMS now</button>{% endif %}</form>{% endif %}

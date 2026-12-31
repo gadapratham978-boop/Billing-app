@@ -1,0 +1,31 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Cash flow{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  {% for label, s, e in periods %}<a href="?from={{ s|date:'Y-m-d' }}&to={{ e|date:'Y-m-d' }}" style="margin-right:12px">{{ label }}</a>{% endfor %}
+</div>
+<div class="card sheet">
+  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px">
+    <div style="font:bold 24px 'Times New Roman',Times,serif">{{ company.name|upper }}</div>
+    <div style="font-weight:bold;margin-top:4px">CASH FLOW (cash in hand + all bank accounts) &nbsp;|&nbsp; {{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }}</div>
+  </div>
+  <div class="scroll"><table>
+    <tr><th>Month</th><th class="n">Money in</th><th class="n">Money out</th><th class="n">Net</th><th class="n">Closing balance</th></tr>
+    <tr><td><i>Opening balance</i></td><td></td><td></td><td></td><td class="n">{{ opening|inr }}</td></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.label }}</td><td class="n">{{ r.inflow|inr }}</td><td class="n">{{ r.outflow|inr }}</td><td class="n {% if r.net < 0 %}neg{% endif %}">{{ r.net|inr }}</td><td class="n">{{ r.closing|inr }}</td></tr>
+    {% endfor %}
+    <tr class="grand"><td><b>Total</b></td><td class="n"><b>{{ total.inflow|inr }}</b></td><td class="n"><b>{{ total.outflow|inr }}</b></td><td class="n"><b>{{ total.net|inr }}</b></td><td class="n"><b>{{ closing|inr }}</b></td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Taken from the cash and bank ledgers. Transfers between your own cash and bank accounts (contra) are left out. Cancelled payments appear as money out.</p>
+</div>
+{% endblock %}

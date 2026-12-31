@@ -1,0 +1,69 @@
+{% extends "billing/base.html" %}
+{% block title %}{% if voucher %}Edit journal{% else %}Journal voucher{% endif %}{% endblock %}
+{% block content %}
+<h2>{% if voucher %}Edit journal {{ voucher.number }}{% else %}Journal voucher{% endif %}</h2>
+<p style="color:var(--mute);margin-top:0">For any entry that is not a bill, payment or expense: adjustments, opening entries, depreciation, transfers between ledgers. Total debit must equal total credit.
+{% if voucher %}Saving changes this same voucher. Its number stays {{ voucher.number }}.{% endif %}</p>
+<form method="post" class="card" id="jf">{% csrf_token %}
+  <div class="row">
+    <label>Voucher no. <input value="{{ voucher_no }}" readonly style="background:var(--soft,#f3f4f6);font-weight:600"
+      title="{% if voucher %}This voucher keeps its number.{% else %}Given automatically when you save (no gaps in the series).{% endif %}"></label>
+    <label>Date <input type="date" name="date" value="{{ head.date }}" required></label>
+    <label>Division
+      <select name="division"><option value="">&mdash;</option>
+        {% for d in divisions %}<option value="{{ d.id }}" {% if head.division == d.id|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="scroll"><table id="jt">
+    <tr><th>Account</th><th>Voucher no.</th><th class="n">Debit (&#8377;)</th><th class="n">Credit (&#8377;)</th><th>Memo</th><th></th></tr>
+    {% for r in rows %}
+    <tr class="jr">
+      <td><select name="account"><option value="">Choose account&hellip;</option>
+        {% for label, accs in groups %}<optgroup label="{{ label }}">{% for a in accs %}<option value="{{ a.id }}" {% if r.account == a.id|stringformat:"s" %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</optgroup>{% endfor %}
+      </select></td>
+      <td><input name="ref_no" maxlength="100" value="{{ r.ref_no }}" placeholder="e.g. INV/26-27/00012, 345"></td>
+      <td><input type="number" step="0.01" min="0" name="debit" class="dr" value="{{ r.debit }}"></td>
+      <td><input type="number" step="0.01" min="0" name="credit" class="cr" value="{{ r.credit }}"></td>
+      <td><input name="memo" maxlength="200" value="{{ r.memo }}"></td>
+      <td><button type="button" class="btn secondary rm" title="Remove this line">&times;</button></td>
+    </tr>
+    {% endfor %}
+    <tr class="grand"><td>Total</td><td></td><td class="n" id="td">0.00</td><td class="n" id="tc">0.00</td><td id="diff" colspan="2"></td></tr>
+  </table></div>
+  <button type="button" class="btn secondary" id="add">+ Add line</button>
+  <label>Narration <input name="narration" maxlength="300" value="{{ head.narration }}"></label>
+  <label>Remarks <input name="remarks" maxlength="300" value="{{ head.remarks }}"></label>
+  <button class="btn">{% if voucher %}Save changes{% else %}Post journal{% endif %}</button>
+  <a class="btn secondary" href="{% url 'voucher_list' %}">Cancel</a>
+</form>
+<script>
+(function () {
+  const t = document.getElementById('jt');
+  function sum(cls) { let s = 0; t.querySelectorAll('.' + cls).forEach(function (i) { s += parseFloat(i.value) || 0; }); return Math.round(s * 100) / 100; }
+  function calc() {
+    const d = sum('dr'), c = sum('cr');
+    document.getElementById('td').textContent = d.toMoney();
+    document.getElementById('tc').textContent = c.toMoney();
+    const x = document.getElementById('diff');
+    x.textContent = d === c ? (d ? '✓ Balanced' : '') : 'Difference ' + Math.abs(d - c).toMoney() + (d > c ? ' (credit short)' : ' (debit short)');
+    x.style.color = d === c ? '#15803d' : '#b91c1c';
+  }
+  t.addEventListener('input', function (e) {
+    const row = e.target.closest('tr');
+    if (e.target.classList.contains('dr') && e.target.value) row.querySelector('.cr').value = '';
+    if (e.target.classList.contains('cr') && e.target.value) row.querySelector('.dr').value = '';
+    calc();
+  });
+  t.addEventListener('click', function (e) {
+    if (!e.target.classList.contains('rm')) return;
+    if (t.querySelectorAll('.jr').length > 2) { e.target.closest('tr').remove(); calc(); }
+  });
+  document.getElementById('add').addEventListener('click', function () {
+    const rows = t.querySelectorAll('.jr'), copy = rows[rows.length - 1].cloneNode(true);
+    copy.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    copy.querySelector('select').value = '';
+    rows[rows.length - 1].after(copy);
+  });
+  calc();
+})();
+</script>
+{% endblock %}

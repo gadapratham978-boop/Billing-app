@@ -1,0 +1,23 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Pending orders{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn {% if kind == 'sales' %}{% else %}secondary{% endif %}" href="?kind=sales">To supply to customers</a>
+  <a class="btn {% if kind == 'purchase' %}{% else %}secondary{% endif %}" href="?kind=purchase">To receive from suppliers</a>
+  <button class="btn secondary" onclick="window.print()">Print / Save PDF</button>
+</div>
+<div class="card sheet">
+  <div class="inv-head"><div><h1>Pending {% if kind == "purchase" %}purchase{% else %}sales{% endif %} orders</h1></div><div class="right">As on {{ today|date:"d-m-Y" }}</div></div>
+  <div class="scroll"><table>
+    <tr><th>Order</th><th>Party</th><th>Item</th><th>Due</th><th class="n">Ordered</th><th class="n">Billed</th><th class="n">Pending</th></tr>
+    {% for r in rows %}
+    <tr><td><a href="{% url 'order_detail' r.line.order.pk %}">{{ r.line.order.number }}</a></td><td>{{ r.line.order.party.name }}</td>
+      <td>{{ r.line.item.name }}{% if r.line.description %} <small>({{ r.line.description }})</small>{% endif %}</td>
+      <td {% if r.line.order.due_date and r.line.order.due_date < today %}class="neg"{% endif %}>{% if r.line.order.due_date %}{{ r.line.order.due_date|date:"d-m-Y" }}{% endif %}</td>
+      <td class="n">{{ r.line.qty|floatformat:"-3" }}</td><td class="n">{{ r.billed|floatformat:"-3" }}</td><td class="n"><b>{{ r.pending|floatformat:"-3" }}</b></td></tr>
+    {% empty %}<tr><td colspan="7">Nothing pending.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="6">Total pending quantity</td><td class="n">{{ total_qty|floatformat:"-3" }}</td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Only open orders are listed. Overdue dates are in red.</p>
+</div>
+{% endblock %}

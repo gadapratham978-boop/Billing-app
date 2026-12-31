@@ -1,0 +1,131 @@
+{% extends "billing/base.html" %}
+{% block title %}Accounting tree{% endblock %}
+{% block content %}
+<style>
+[hidden]{display:none!important}
+.mt-tabs{display:flex;gap:4px;margin:0 0 6px}
+.mt-tabs button{background:none;border:0;border-bottom:3px solid transparent;font:inherit;font-weight:700;padding:6px 14px;cursor:pointer;color:var(--ink)}
+.mt-tabs button.on{border-bottom-color:var(--brand);color:var(--brand)}
+.mt-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mt-bar input{width:220px;margin:0;padding:7px 10px}
+.mt-bar .btn{padding:6px 12px}
+#mtSel{font-weight:700}
+#mtActs{display:flex;flex-wrap:wrap;gap:6px}
+#mtActs a{display:inline-block;background:var(--brand);color:#fff;border-radius:8px;padding:6px 12px;font-weight:700;text-decoration:none}
+#mtActs a.a-edit{background:#12805c}
+.mt-tree{overflow:auto;max-height:calc(100vh - 260px);padding:10px 12px}
+.mt-tree ul{list-style:none;margin:0 0 0 11px;padding:0 0 0 16px;border-left:1px dotted #7a8496}
+.mt-tree>ul{margin-left:0;padding-left:0;border-left:0}
+.mt-tree li{position:relative}
+.mt-tree ul ul>li::before,.mt-tree>ul>li>ul>li::before{content:"";position:absolute;left:-16px;top:14px;width:14px;border-top:1px dotted #7a8496}
+.mt-row{display:flex;align-items:center;gap:6px;padding:2px 6px;border-radius:4px;min-height:27px;cursor:default}
+.mt-row:hover{background:rgba(31,94,255,.08)}
+.mt-row.sel{background:#19c6d6;color:#00131a}
+.mt-group>.mt-row .mt-nm{font-weight:800;cursor:pointer}
+.mt-leaf>.mt-row .mt-nm{font-weight:500}
+.mt-tg{display:inline-block;width:15px;height:15px;border:1px solid #5f6b7d;background:#fff;color:#111;text-align:center;line-height:13px;font-size:13px;font-weight:700;cursor:pointer;flex:none}
+.mt-tg::before{content:"\2212"}
+.mt-group.closed>.mt-row .mt-tg::before{content:"+"}
+.mt-group.closed>ul{display:none}
+.mt-sp{display:inline-block;width:15px;flex:none}
+.mt-sub,.mt-cnt{color:var(--mute);font-weight:500}
+.mt-row.sel .mt-sub,.mt-row.sel .mt-cnt{color:#00323d}
+.mt-bal{margin-left:auto;min-width:140px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;padding-left:14px}
+.mt-row.hit{outline:2px solid #f0b429}
+.mt-empty .mt-sub{font-style:italic}
+</style>
+<h2>Accounting tree</h2>
+<div class="mt-tabs"><button class="on" data-tab="tree">Tree</button><button data-tab="name">Name</button><button data-tab="short">Short Name</button></div>
+<div class="card mt-bar" id="mtBar">
+  <input id="mtFind" type="search" placeholder="Find a group or ledger&hellip;" autocomplete="off">
+  <button type="button" class="btn secondary" id="mtOpenAll">Expand all</button>
+  <button type="button" class="btn secondary" id="mtCloseAll">Collapse all</button>
+  <span id="mtSel">Click a branch to open it, or a ledger to select it.</span>
+  <span id="mtActs"></span>
+</div>
+<div class="card mt-tree" id="mtTree"><ul>{% include "billing/_mt_node.html" with n=root %}</ul></div>
+<div id="mtList" hidden></div>
+<template id="mtListTpl">
+  <div class="card scroll"><table class="sheet">
+    <thead><tr><th>Name</th><th>Short name (code)</th><th>Under group</th><th>Kind</th><th style="text-align:right">Balance as on {{ as_on|date:"d-m-Y" }}</th><th></th></tr></thead>
+    <tbody>{% for r in flat %}<tr data-name="{{ r.name|lower }}" data-code="{{ r.code|lower }}"><td>{{ r.name }}</td><td>{{ r.code|default:"&ndash;" }}</td><td>{{ r.under }}</td><td>{{ r.sub|default:"ledger" }}</td><td style="text-align:right">{{ r.bal_txt }}</td><td>{% if r.edit %}<a href="{{ r.edit }}">Edit</a>{% endif %}{% if r.stmt %} &middot; <a href="{{ r.stmt }}">Statement</a>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</template>
+<p style="color:var(--mute);font-size:.85rem">Groups follow the standard order of the trial balance. Balances are as on {{ as_on|date:"d-m-Y" }} (Dr / Cr). Click a branch to open it and use the buttons above to add something in it; click a ledger and choose Edit (or double-click it). A ledger can be moved to another group in its Edit screen.</p>
+<script>
+(function () {
+  var tree = document.getElementById('mtTree'), sel = null;
+  var store = {get: function (k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } },
+               set: function (k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+  var groups = Array.prototype.slice.call(tree.querySelectorAll('li.mt-group'));
+  var open = store.get('mtOpen');
+  function depth(li) { var d = 0; while ((li = li.parentElement.closest('li'))) d++; return d; }
+  groups.forEach(function (li) {
+    var shut = open ? open.indexOf(li.dataset.key) < 0 : depth(li) > 2;
+    li.classList.toggle('closed', shut);
+  });
+  function save() {
+    store.set('mtOpen', groups.filter(function (g) { return !g.classList.contains('closed'); }).map(function (g) { return g.dataset.key; }));
+  }
+  function select(li) {
+    if (sel) sel.firstElementChild.classList.remove('sel');
+    sel = li; li.firstElementChild.classList.add('sel');
+    store.set('mtSel', li.dataset.key);
+    var acts = li.firstElementChild.querySelector('.mt-acts');
+    document.getElementById('mtSel').textContent = li.firstElementChild.querySelector('.mt-nm').textContent + ':';
+    document.getElementById('mtActs').innerHTML = acts ? acts.innerHTML : '';
+  }
+  tree.addEventListener('click', function (e) {
+    var row = e.target.closest('.mt-row'); if (!row || e.target.closest('a')) return;
+    var li = row.parentElement; if (!li.dataset.key) return;
+    if (li.classList.contains('mt-group') && (e.target.closest('.mt-tg') || e.target.closest('.mt-nm'))) {
+      li.classList.toggle('closed'); save();
+    }
+    select(li);
+  });
+  tree.addEventListener('dblclick', function (e) {
+    var row = e.target.closest('.mt-row'); if (!row) return;
+    var a = row.querySelector('.a-edit'); if (a) location.href = a.getAttribute('href');
+  });
+  function all(shut) { groups.forEach(function (g) { g.classList.toggle('closed', shut); }); if (shut) groups[0].classList.remove('closed'); save(); }
+  document.getElementById('mtOpenAll').onclick = function () { all(false); };
+  document.getElementById('mtCloseAll').onclick = function () { all(true); };
+  var find = document.getElementById('mtFind');
+  find.addEventListener('input', function () {
+    var q = find.value.trim().toLowerCase(), first = null;
+    tree.querySelectorAll('.mt-row.hit').forEach(function (r) { r.classList.remove('hit'); });
+    if (!q) return;
+    tree.querySelectorAll('.mt-nm').forEach(function (n) {
+      if (n.textContent.toLowerCase().indexOf(q) < 0) return;
+      var li = n.closest('li'); li.firstElementChild.classList.add('hit'); if (!first) first = li;
+      var p = li; while ((p = p.parentElement.closest('li'))) p.classList.remove('closed');
+    });
+    if (first) first.scrollIntoView({block: 'center'});
+  });
+  var last = store.get('mtSel');
+  if (last) {
+    var li = Array.prototype.slice.call(tree.querySelectorAll('li')).filter(function (x) { return x.dataset.key === last; })[0];
+    if (li) { var p = li; while ((p = p.parentElement.closest('li'))) p.classList.remove('closed'); select(li); li.scrollIntoView({block: 'center'}); }
+  }
+  // Name and Short Name tabs: the same things as a flat, sorted list
+  var list = document.getElementById('mtList'), built = false, bar = document.getElementById('mtBar');
+  document.querySelectorAll('.mt-tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.mt-tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      var t = b.dataset.tab;
+      tree.hidden = bar.hidden = t !== 'tree'; list.hidden = t === 'tree';
+      if (t === 'tree') return;
+      if (!built) { list.appendChild(document.getElementById('mtListTpl').content.cloneNode(true)); built = true; }
+      var body = list.querySelector('tbody');
+      var rows = Array.prototype.slice.call(body.rows), key = t === 'name' ? 'name' : 'code';
+      rows.sort(function (a, b2) {
+        var x = a.dataset[key], y = b2.dataset[key];
+        if (key === 'code' && (!x || !y)) return x ? -1 : y ? 1 : a.dataset.name.localeCompare(b2.dataset.name);
+        return x.localeCompare(y) || a.dataset.name.localeCompare(b2.dataset.name);
+      });
+      rows.forEach(function (r) { body.appendChild(r); });
+    });
+  });
+})();
+</script>
+{% endblock %}

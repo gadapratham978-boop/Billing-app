@@ -1,0 +1,42 @@
+{% load billing_extras %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{ v.get_voucher_type_display }} {{ v.number }}</title>
+<style>
+@page{size:A4;margin:10mm}
+*{box-sizing:border-box}
+body{font-family:system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:0;padding:16px;font-size:13px}
+.bar{max-width:190mm;margin:0 auto 12px;display:flex;gap:8px}
+.bar a,.bar button{padding:8px 14px;border:1px solid #1f5cff;border-radius:8px;background:#fff;color:#1f5cff;font:inherit;text-decoration:none;cursor:pointer}
+.bar .p{background:#1f5cff;color:#fff}
+.sheet{max-width:190mm;margin:0 auto;border:1px solid #333;padding:8mm}
+h1{margin:0;font-size:20px}
+.head{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:10px}
+.head .r{text-align:right}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{border:1px solid #333;padding:5px 7px;text-align:left;vertical-align:top}
+th{background:#e9edf4;font-size:11px;text-transform:uppercase}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.grand td{font-weight:700;border-top:2px solid #000;background:#f3f5f9}
+.meta{margin:8px 0;line-height:1.6}
+.sign{display:flex;justify-content:space-between;margin-top:60px}
+.sign div{width:30%;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}
+@media print{.bar{display:none}body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sheet{border:0;padding:0;max-width:none}}
+</style></head><body>
+<div class="bar">
+  <button class="p" onclick="window.print()">Print / Save PDF</button>
+  {% if editable %}<a href="{% url 'journal_edit' v.pk %}">Edit</a>{% endif %}
+  <a href="{% url 'voucher_list' %}">All vouchers</a>
+</div>
+<div class="sheet">
+  <div class="head"><div><h1>{{ company.name }}</h1>{{ company.address_line }}{% if company.city %}, {{ company.city }}{% endif %}</div>
+    <div class="r"><h1>{% if v.voucher_type == "JOURNAL" %}JOURNAL VOUCHER{% else %}{{ v.get_voucher_type_display|upper }} VOUCHER{% endif %}</h1>
+      No: <b>{{ v.number }}</b><br>Date: <b>{{ v.date|date:"d-m-Y" }}</b></div></div>
+  <table>
+    <tr><th style="width:7%">#</th><th>Account</th><th>Voucher no.</th><th>Memo</th><th class="n" style="width:17%">Debit</th><th class="n" style="width:17%">Credit</th></tr>
+    {% for l in lines %}<tr><td>{{ forloop.counter }}</td><td>{{ l.account.name }}</td><td>{{ l.ref_no }}</td><td>{{ l.memo }}</td>
+      <td class="n">{% if l.debit %}{{ l.debit|inr }}{% endif %}</td><td class="n">{% if l.credit %}{{ l.credit|inr }}{% endif %}</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="4">Total</td><td class="n">{{ total_debit|inr }}</td><td class="n">{{ total_credit|inr }}</td></tr>
+  </table>
+  <div class="meta">{% if v.narration %}<b>Narration:</b> {{ v.narration }}<br>{% endif %}{% if v.remarks %}<b>Remarks:</b> {{ v.remarks }}{% endif %}</div>
+  <div class="sign"><div>Prepared by</div><div>Checked by</div><div>Authorised signatory</div></div>
+</div>
+</body></html>

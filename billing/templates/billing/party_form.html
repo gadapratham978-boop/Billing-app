@@ -1,0 +1,46 @@
+{% extends "billing/base.html" %}
+{% block title %}{% if edit %}Edit party{% else %}New party{% endif %}{% endblock %}
+{% block content %}
+<h2>{% if edit %}Edit {{ party.name }}{% else %}New party{% endif %}</h2>
+<form method="post" class="card">{% csrf_token %}
+  <div class="row">
+    <label>Party type
+      <select name="kind">
+        <option value="CUSTOMER" {% if form.kind != "SUPPLIER" %}selected{% endif %}>Sundry Debtor (customer &ndash; owes you)</option>
+        <option value="SUPPLIER" {% if form.kind == "SUPPLIER" %}selected{% endif %}>Sundry Creditor (supplier &ndash; you owe them)</option>
+      </select></label>
+    <label>Name <input name="name" value="{{ form.name }}" required></label>
+  </div>
+  <div class="row">
+    <label>GSTIN <small>(blank if unregistered)</small> <input name="gstin" maxlength="15" value="{{ form.gstin }}"></label>
+    <label>State
+      <select name="state_code">
+        <option value="">From GSTIN</option>
+        {% for code,name in states %}<option value="{{ code }}" {% if form.state_code == code %}selected{% endif %}>{{ code }} - {{ name }}</option>{% endfor %}
+      </select></label>
+  </div>
+  <label>Address <input name="address_line" value="{{ form.address_line }}"></label>
+  <div class="row">
+    <label>City <input name="city" value="{{ form.city }}"></label>
+    <label>Pincode <input name="pincode" maxlength="6" value="{{ form.pincode }}"></label>
+    <label>Phone <input name="phone" value="{{ form.phone }}"></label>
+    <label>Email <input name="email" type="email" value="{{ form.email }}"></label>
+  </div>
+  <div class="row">
+    <label>Credit days <input name="credit_days" type="number" min="0" value="{{ form.credit_days }}"></label>
+    <label>Credit limit (&#8377;) <input name="credit_limit" type="number" step="0.01" min="0" value="{{ form.credit_limit }}"></label>
+    <label>Price list <select name="price_list"><option value="">Normal prices</option>
+      {% for pl in price_lists %}<option value="{{ pl.id }}" {% if form.price_list == pl.id|stringformat:"s" %}selected{% endif %}>{{ pl.name }}</option>{% endfor %}</select></label>
+    <label>Opening balance (&#8377;) <input name="opening_balance" type="number" step="0.01" min="0" value="{{ form.opening_balance }}"></label>
+    <label>Opening side
+      <select name="opening_side">
+        <option value="DR" {% if form.opening_side != "CR" %}selected{% endif %}>Dr &ndash; they owe you</option>
+        <option value="CR" {% if form.opening_side == "CR" %}selected{% endif %}>Cr &ndash; you owe them</option>
+      </select></label>
+  </div>
+  {% if edit %}<p><a href="{% url 'party_addresses' party.pk %}">Shipping addresses ({{ party.addresses.count }}) &rarr;</a></p>{% endif %}
+  {% if edit %}<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="is_active" value="1" style="width:auto" {% if form.is_active %}checked{% endif %}> Active</label>{% endif %}
+  <button class="btn">{% if edit %}Save{% else %}Add party{% endif %}</button>
+  <a class="btn secondary" href="{% if request.GET.next|slice:":1" == "/" %}{{ request.GET.next }}{% else %}{% url 'party_list' %}{% endif %}">Cancel</a>
+</form>
+{% endblock %}

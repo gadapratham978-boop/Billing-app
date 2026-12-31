@@ -1,0 +1,40 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}GSTR-2B comparison{% endblock %}
+{% block content %}
+<div class="actions no-print"><a class="btn secondary" href="{% url 'gstr2b_list' %}">&larr; GSTR-2B files</a>
+  <a class="btn secondary" href="?status={{ status }}&format=csv">Download as Excel (CSV)</a></div>
+<h2>GSTR-2B vs your books &middot; {{ up.return_period|slice:":2" }}-{{ up.return_period|slice:"2:" }}</h2>
+<p style="color:var(--mute)">{{ up.file_name }} &middot; your bills dated {{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }} (and up to two months earlier, in case a supplier filed late).</p>
+
+<div class="card scroll"><table>
+  <tr><th>Input credit</th><th class="n">&#8377;</th></tr>
+  <tr><td>Credit shown in GSTR-2B (allowed)</td><td class="n">{{ summary.itc_2b|inr }}</td></tr>
+  <tr><td>Of which also in your books &mdash; safe to claim</td><td class="n">{{ summary.claimable|inr }}</td></tr>
+  <tr><td>In GSTR-2B but not in your books (enter these bills)</td><td class="n">{{ summary.missing_in_books|inr }}</td></tr>
+  <tr><td>In your books but not in GSTR-2B (do not claim yet)</td><td class="n">{{ summary.at_risk|inr }}</td></tr>
+  <tr><td>Marked not allowed in GSTR-2B</td><td class="n">{{ summary.itc_2b_not_allowed|inr }}</td></tr>
+</table></div>
+
+<div class="actions no-print">
+  <a class="btn {% if status %}secondary{% endif %}" href="?">All</a>
+  {% for s in status_order %}<a class="btn {% if status != s %}secondary{% endif %}" href="?status={{ s }}">{{ labels|dictget:s }} ({{ summary.counts|dictget:s }})</a>{% endfor %}
+</div>
+<div class="card scroll"><table>
+  <tr><th>Result</th><th>Supplier</th><th>Bill no.</th><th>Date</th><th class="n">Books GST</th><th class="n">2B GST</th><th class="n">Difference</th></tr>
+  {% for r in results %}
+  {% with b=r.book g=r.gst %}
+  <tr>
+    <td>{{ labels|dictget:r.status }}</td>
+    <td>{% if g %}{{ g.name|default:g.gstin }}{% else %}{{ b.name }}{% endif %}<br><small style="color:var(--mute)">{% if g %}{{ g.gstin }}{% else %}{{ b.gstin }}{% endif %}</small></td>
+    <td>{% if g %}{{ g.number }}{% else %}{{ b.number }}{% endif %}{% if b and g and b.number != g.number %}<br><small style="color:var(--mute)">books: {{ b.number }}</small>{% endif %}
+        {% if b and b.link %}<br><small><a href="{% url 'invoice_detail' b.link %}">open bill</a></small>{% elif b %}<br><small>{{ b.source }}</small>{% endif %}</td>
+    <td>{% if g and g.date %}{{ g.date|date:"d-m-Y" }}{% elif b %}{{ b.date|date:"d-m-Y" }}{% endif %}</td>
+    <td class="n">{% if b %}{{ b.igst|add:b.cgst|add:b.sgst|inr }}{% else %}&mdash;{% endif %}</td>
+    <td class="n">{% if g %}{{ g.igst|add:g.cgst|add:g.sgst|inr }}{% if g.itc != "Y" %}<br><small style="color:var(--bad)">credit not allowed</small>{% endif %}{% else %}&mdash;{% endif %}</td>
+    <td class="n">{% if r.diff %}{{ r.diff.taxable|inr }} taxable<br>{{ r.diff.igst|add:r.diff.cgst|add:r.diff.sgst|inr }} GST{% endif %}</td>
+  </tr>
+  {% endwith %}
+  {% empty %}<tr><td colspan="7">Nothing here.</td></tr>{% endfor %}
+</table></div>
+<p style="color:var(--mute);font-size:.85rem">Bills are matched by supplier GSTIN and bill number (ignoring slashes, dashes and leading zeros); amounts within &#8377;1 count as equal. "Probable match" means the amounts and supplier agree but the bill number is typed differently.</p>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Ledgers{% endblock %}
+{% block content %}
+<h2>Ledgers (chart of accounts)</h2>
+<div class="actions">
+  <a class="btn" href="{% url 'ledger_new' %}">+ New ledger</a>
+  <a class="btn secondary" href="{% url 'journal_new' %}">+ Journal voucher</a>
+  <a class="btn secondary" href="?{% if group %}group={{ group }}&{% endif %}{% if not with_parties %}parties=1{% endif %}">{% if with_parties %}Hide party accounts{% else %}Show party accounts too{% endif %}</a>
+  <a class="btn secondary" href="?{% if with_parties %}parties=1{% endif %}">All groups</a>
+  {% for v, l in groups %}<a class="btn secondary" href="?group={{ v }}{% if with_parties %}&parties=1{% endif %}">{{ l }} only</a>{% endfor %}
+</div>
+<form method="get" class="card row" data-live>
+  <input name="q" value="{{ q }}" placeholder="Search ledger name">
+  <input type="hidden" name="group" value="{{ group }}">{% if with_parties %}<input type="hidden" name="parties" value="1">{% endif %}
+  <button class="btn">Search</button>
+</form>
+<div id="live">
+<div class="card scroll"><table>
+  <tr><th>Ledger</th><th>Group</th><th>Kind</th><th class="n">Opening</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Closing</th><th></th></tr>
+  {% for r in rows %}
+  <tr><td><a href="{% if r.a.code == 'OPENING_CTRL' %}{% url 'report_obc' %}{% else %}{% url 'ledger_statement' r.a.pk %}{% endif %}">{{ r.a.name }}</a></td><td>{{ r.a.get_group_display }}</td><td>{{ r.kind }}</td>
+    <td class="n">{{ r.opening|drcr }}</td><td class="n">{{ r.dr|inr }}</td><td class="n">{{ r.cr|inr }}</td><td class="n">{{ r.close|drcr }}</td>
+    <td class="no-print"><a href="{% url 'ledger_edit' r.a.pk %}">Edit</a>{% admin_edit_url r.a as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="8">No ledgers found.</td></tr>{% endfor %}
+  {% if stock_row %}<tr style="background:var(--soft,#f8fafc)"><td><a href="{% url 'stock_list' %}">Stock in Hand</a> <small style="color:var(--mute)">(not in the total)</small></td><td>Asset</td><td>Stock (from stock entries)</td>
+    <td class="n">{{ stock_row.opening|inr }} Dr</td><td class="n"></td><td class="n"></td><td class="n"><b>{{ stock_row.close|inr }} Dr</b></td><td class="no-print"><a href="{% url 'stock_list' %}">View</a></td></tr>{% endif %}
+  <tr class="grand"><td colspan="3">Total</td><td class="n">{{ t_open|drcr }}</td><td class="n">{{ t_dr|inr }}</td><td class="n">{{ t_cr|inr }}</td><td class="n">{{ t_close|drcr }}</td><td></td></tr>
+</table></div>
+<p style="color:var(--mute);font-size:.85rem">Dr = debit balance, Cr = credit balance. Party accounts are hidden unless you ask for them. With every account shown, the closing total should be nil.</p>
+</div>
+{% endblock %}

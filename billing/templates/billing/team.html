@@ -1,0 +1,38 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Team{% endblock %}
+{% block content %}
+<h2>Team &middot; {{ company.name }}</h2>
+<div class="msg warning">Each person gets a login and a role for <b>this company</b>. Owner can do everything and manage the team; Accountant does everything except manage the team; Sales can make bills, orders and receive payments only; Viewer can only look.</div>
+
+<div class="card scroll">
+  <table>
+    <tr><th>Login</th><th>Role</th><th>Change role / new password</th><th></th></tr>
+    {% for m in members %}
+    <tr>
+      <td>{{ m.user.username }}{% if m.me %} <small>(you)</small>{% endif %}{% if m.user.is_superuser %} <small>(administrator)</small>{% endif %}</td>
+      <td>{{ m.role }}</td>
+      <td>
+        <form method="post" action="{% url 'team_update' m.user.pk %}" class="row">{% csrf_token %}
+          <select name="role" style="width:auto">{% for v,l in roles %}<option value="{{ v }}" {% if v == m.role %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+          <input type="password" name="password" placeholder="new password (optional)" autocomplete="new-password" style="width:auto">
+          <button class="btn secondary">Save</button>
+        </form>
+      </td>
+      <td>{% if not m.me %}<form method="post" action="{% url 'team_remove' m.user.pk %}" onsubmit="return confirm('Remove {{ m.user.username }} from this company?')">{% csrf_token %}<button class="link">Remove</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<form method="post" action="{% url 'team_add' %}" class="card">{% csrf_token %}
+  <h3 style="margin-top:0">Add a person</h3>
+  <p style="color:var(--mute);margin-top:0">A new username creates a new login. An existing username is just given access to this company.</p>
+  <div class="row">
+    <label>Username <input name="username" required autocomplete="off"></label>
+    <label>Password <small>(for a new login)</small> <input type="password" name="password" autocomplete="new-password"></label>
+    <label>Role
+      <select name="role">{% for v,l in roles %}<option value="{{ v }}" {% if v == 'SALES' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  </div>
+  <button class="btn">Add</button>
+</form>
+{% endblock %}

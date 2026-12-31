@@ -1,0 +1,38 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Profit & Loss{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+  <a class="btn secondary" href="{% url 'stock_value' %}">Stock value</a>
+</div>
+<form method="get" class="card row no-print">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  {% for label, s, e in periods %}<a href="?from={{ s|date:'Y-m-d' }}&to={{ e|date:'Y-m-d' }}" style="margin-right:12px">{{ label }}</a>{% endfor %}
+</div>
+
+{% if not r.has_stock %}
+<div class="msg error no-print"><b>No stock value entered.</b> Profit is worked out as sales minus purchases, which is too low if goods are still unsold. <a href="{% url 'stock_value' %}">Enter the stock value</a>.</div>
+{% endif %}
+
+<div class="card sheet">
+  <div class="inv-head">
+    <div><h1>{{ company.name }}</h1><div>Profit &amp; Loss Account</div></div>
+    <div class="right">{{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }}</div>
+  </div>
+  <div class="scroll"><table>
+    <tr><th>Expenses / costs (Dr)</th><th class="n">Amount</th><th>Income (Cr)</th><th class="n">Amount</th></tr>
+    {% for l, rt in rows %}
+    <tr><td {% if l.2 %}style="font-weight:700"{% endif %}>{{ l.0 }}</td><td class="n" {% if l.2 %}style="font-weight:700"{% endif %}>{% if l.1 is not None %}{{ l.1|inr }}{% endif %}</td>
+        <td {% if rt.2 %}style="font-weight:700"{% endif %}>{{ rt.0 }}</td><td class="n" {% if rt.2 %}style="font-weight:700"{% endif %}>{% if rt.1 is not None %}{{ rt.1|inr }}{% endif %}</td></tr>
+    {% endfor %}
+    <tr class="grand"><td>Total</td><td class="n">{{ total_left|inr }}</td><td>Total</td><td class="n">{{ total_right|inr }}</td></tr>
+  </table></div>
+
+  <p style="color:var(--mute);font-size:.85rem">Net profit / loss is the balancing figure. Gross profit = Sales + Closing stock &minus; Opening stock &minus; Purchases = <b>{{ r.gross|inr }}</b>. Sales and purchases are shown without GST. Cancelled bills are already reversed. Stock values are the ones you entered by hand.</p>
+</div>
+{% endblock %}

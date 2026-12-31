@@ -1,0 +1,29 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Barcode labels{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'item_list' %}">&larr; Items</a>
+  <button class="btn" onclick="window.print()">Print</button>
+</div>
+<form method="get" class="card row no-print">
+  {% for i in item_ids %}<input type="hidden" name="item" value="{{ i }}">{% endfor %}
+  <label>Copies of each label <input type="number" name="copies" min="1" max="100" value="{{ copies }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Update</button>
+</form>
+{% if skipped %}<div class="msg warning no-print">Not printed, because the barcode is not 12 or 13 digits: {{ skipped|join:", " }}.</div>{% endif %}
+<style>
+  .labels{display:flex;flex-wrap:wrap;gap:6px}
+  .label{border:1px dashed #bbb;padding:6px 8px;width:62mm;break-inside:avoid;text-align:center;background:#fff}
+  .label .nm{font-size:11px;font-weight:600;line-height:1.2}
+  .label .sz{font-size:11px}
+  .label svg{max-width:100%;height:auto}
+  @media print{.label{border:1px dotted #ccc}}
+</style>
+<div class="labels">
+  {% for l in labels %}
+  <div class="label"><div class="nm">{{ l.item.name }}{% if l.item.design_no %} &middot; {{ l.item.design_no }}{% endif %}</div>
+    <div class="sz">{{ l.v.label }} &middot; MRP &#8377;{{ l.item.sale_price|inr }}</div>{{ l.svg|safe }}</div>
+  {% empty %}<p>No labels to print. Add sizes and colours to an item first.</p>{% endfor %}
+</div>
+<p class="no-print" style="color:var(--mute);font-size:.85rem">Print on plain paper and cut, or on a label printer. The barcodes are EAN-13, readable by any shop scanner. Try scanning one into a new bill before printing a large batch.</p>
+{% endblock %}

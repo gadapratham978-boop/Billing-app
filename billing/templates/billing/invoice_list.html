@@ -1,0 +1,49 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block content %}
+<h2>{% if kind == "PROFORMA" %}Proforma bills{% else %}Bills{% endif %}</h2>
+<div class="actions">
+  <a class="btn {% if kind != 'PROFORMA' %}{% else %}secondary{% endif %}" href="{% url 'invoice_list' %}">All bills</a>
+  <a class="btn {% if kind == 'PROFORMA' %}{% else %}secondary{% endif %}" href="{% url 'invoice_list' %}?type=PROFORMA">Proforma bills</a>
+</div>
+<div class="actions">
+  <a class="btn" href="{% url 'invoice_new' %}">+ New sale bill</a>
+  <a class="btn secondary" href="{% url 'invoice_new' %}?type=PURCHASE">+ Purchase bill</a>
+  <a class="btn secondary" href="{% url 'invoice_new' %}?type=SALE_RETURN">+ Sales return</a>
+  <a class="btn secondary" href="{% url 'invoice_new' %}?type=PURCHASE_RETURN">+ Purchase return</a>
+  <a class="btn secondary" href="{% url 'invoice_new' %}?proforma=1">+ Proforma bill</a>
+</div>
+<form method="get" class="card row" data-live>
+  <input name="q" value="{{ q }}" placeholder="Search number or party">
+  <select name="type"><option value="">All types</option>
+    {% for v,l in types %}<option value="{{ v }}" {% if v == kind %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    <option value="PROFORMA" {% if kind == "PROFORMA" %}selected{% endif %}>Proforma bills</option>
+  </select>
+  <select name="division"><option value="">All divisions</option>
+    {% for d in divisions %}<option value="{{ d.id }}" {% if div == d.id|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+  <select name="salesman"><option value="">All salesmen</option>
+    {% for s in salesmen %}<option value="{{ s.id }}" {% if sm == s.id|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+  <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="due" value="1" style="width:auto" {% if unpaid %}checked{% endif %}> Unpaid only</label>
+  <button class="btn">Search</button>
+</form>
+<div id="live">
+<div class="card scroll"><table>
+  <tr><th>No.</th><th>Type</th><th>Date</th><th>Party</th><th>Division</th><th>Salesman</th><th class="n">Total</th><th class="n">Paid</th><th class="n">Due</th><th>Status</th><th></th></tr>
+  {% for i in page %}
+  <tr><td><a href="{% url 'invoice_detail' i.pk %}">{{ i.number|default:"DRAFT" }}</a></td>
+      <td>{% if i.is_proforma %}Proforma{% else %}{{ i.get_invoice_type_display }}{% endif %}</td><td>{{ i.date|date:"d-m-Y" }}</td><td>{{ i.party.name }}</td><td>{{ i.division.name|default:"" }}</td><td>{{ i.salesman.name|default:"" }}</td>
+      <td class="n">{{ i.total|inr }}</td>
+      <td class="n">{% if i.status == "POSTED" and not i.is_proforma and i.invoice_type == "SALE" or i.status == "POSTED" and i.invoice_type == "PURCHASE" %}{{ i.settled|inr }}{% endif %}</td>
+      <td class="n">{% if i.status == "POSTED" and not i.is_proforma and i.invoice_type == "SALE" or i.status == "POSTED" and i.invoice_type == "PURCHASE" %}<b>{{ i.total|sub:i.settled|inr }}</b>{% endif %}</td><td><span class="badge {{ i.status }}">{{ i.get_status_display }}</span></td>
+      <td class="no-print"><a href="{% url 'invoice_print' i.pk %}" target="_blank">Print</a>{% if i.status != "CANCELLED" %} &middot; <a href="{% url 'invoice_edit' i.pk %}">Edit</a>{% endif %}{% admin_edit_url i as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}
+        {% if i.status == "DRAFT" and 'bill_cancel' in request.perms %} &middot; <form method="post" action="{% url 'invoice_delete' i.pk %}" style="display:inline" onsubmit="return confirm('Delete this draft?')">{% csrf_token %}<button class="link" style="color:#b91c1c">Delete</button></form>
+        {% elif i.voucher_id and 'vouchers' in request.perms %} &middot; <form method="post" action="{% url 'voucher_delete' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="ids" value="{{ i.voucher_id }}"><button class="link" style="color:#b91c1c">Delete</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="11">Nothing found.</td></tr>{% endfor %}
+  {% for label, amt in totals %}<tr {% if forloop.last %}class="grand"{% endif %}><td colspan="6">{{ label }} &ndash; all pages, cancelled bills left out</td><td class="n">{{ amt|inr }}</td><td></td><td></td><td></td><td></td></tr>{% endfor %}
+  <tr><td colspan="6"><b>Still to be paid on sale and purchase bills in this list (all pages)</b></td><td></td><td></td><td class="n"><b>{{ due_total|inr }}</b></td><td></td><td></td></tr>
+</table></div>
+<div class="actions">
+  {% if page.has_previous %}<a class="btn secondary" href="?page={{ page.previous_page_number }}&q={{ q }}&type={{ kind }}&division={{ div }}">&larr; Newer</a>{% endif %}
+  {% if page.has_next %}<a class="btn secondary" href="?page={{ page.next_page_number }}&q={{ q }}&type={{ kind }}&division={{ div }}">Older &rarr;</a>{% endif %}
+</div>
+</div>
+{% endblock %}

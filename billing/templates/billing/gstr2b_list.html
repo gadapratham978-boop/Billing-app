@@ -1,0 +1,24 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}GSTR-2B reconciliation{% endblock %}
+{% block content %}
+<div class="actions no-print"><a class="btn secondary" href="{% url 'gst_home' %}">&larr; GST returns</a></div>
+<h2>GSTR-2B reconciliation</h2>
+<div class="msg warning">GSTR-2B shows the input credit your suppliers' returns have given you. Download it from the GST portal (Returns &rarr; GSTR-2B &rarr; Download JSON or Excel), upload it here, and compare it with your purchase bills and expense bills.</div>
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <h3 style="margin-top:0">Upload a GSTR-2B file</h3>
+  <label>File (.json or .xlsx) <input type="file" name="file" accept=".json,.xlsx" required></label>
+  <label>Return month <small>(used when the file does not say)</small> <input type="month" name="month" value="{{ month }}"></label>
+  <button class="btn">Upload and compare</button>
+</form>
+<div class="card scroll">
+  <h3 style="margin-top:0">Uploaded files</h3>
+  <table>
+    <tr><th>Month</th><th>File</th><th>Uploaded</th><th class="n">Documents</th><th></th></tr>
+    {% for u in uploads %}
+    <tr><td><a href="{% url 'gstr2b_detail' u.pk %}">{{ u.return_period|slice:":2" }}-{{ u.return_period|slice:"2:" }}</a></td><td>{{ u.file_name }}</td>
+      <td>{{ u.uploaded_at|date:"d-m-Y H:i" }}</td><td class="n">{{ u.docs|length }}</td>
+      <td><form method="post" action="{% url 'gstr2b_delete' u.pk %}" onsubmit="return confirm('Remove this file?')">{% csrf_token %}<button class="link">Remove</button></form></td></tr>
+    {% empty %}<tr><td colspan="5">Nothing uploaded yet.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block content %}
+<h2>Parties</h2>
+{% if not tab %}
+<div class="grid">
+  <a class="card stat" href="?t=debtors" style="color:inherit"><small>Sundry Debtors &ndash; customers ({{ n_debtors }})</small><b class="pos">&#8377; {{ debtor_total|drcr }}</b><small>Tap to see the list</small></a>
+  <a class="card stat" href="?t=creditors" style="color:inherit"><small>Sundry Creditors &ndash; suppliers ({{ n_creditors }})</small><b class="neg">&#8377; {{ creditor_total|drcr }}</b><small>Tap to see the list</small></a>
+</div>
+<div class="actions no-print">
+  <a class="btn" href="{% url 'party_new' %}">+ New party</a>
+</div>
+{% else %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'party_list' %}">&larr; Back</a>
+  <a class="btn {% if tab != 'debtors' %}secondary{% endif %}" href="?t=debtors&q={{ q }}">Sundry Debtors</a>
+  <a class="btn {% if tab != 'creditors' %}secondary{% endif %}" href="?t=creditors&q={{ q }}">Sundry Creditors</a>
+  <a class="btn" href="{% url 'party_new' %}?t={{ tab }}">+ New {% if tab == 'creditors' %}creditor{% else %}debtor{% endif %}</a>
+</div>
+<form method="get" class="card row" data-live>
+  <input type="hidden" name="t" value="{{ tab }}">
+  <input name="q" value="{{ q }}" placeholder="Search name, city or phone"><button class="btn">Search</button>
+</form>
+<div id="live">
+<div class="card scroll"><table>
+  <tr><th>Name</th><th>Type</th><th>City</th><th>Phone</th><th>GSTIN</th><th class="n">Balance</th><th></th></tr>
+  {% for p, bal, rm in rows %}
+  <tr {% if not p.is_active %}style="color:var(--mute)"{% endif %}><td><a href="{% url 'party_ledger' p.pk %}">{{ p.name }}</a></td>
+    <td>{% if p.is_creditor %}Creditor{% else %}Debtor{% endif %}</td><td>{{ p.city }}</td><td>{{ p.phone }}</td><td>{{ p.gstin }}</td>
+    <td class="n {% if bal > 0 %}pos{% elif bal < 0 %}neg{% endif %}">{{ bal|drcr }}</td>
+    <td class="no-print">{% if rm.wa %}{% include "billing/_send_now.html" with kind="balance" party_id=p.pk %}<a href="{{ rm.wa }}" target="_blank" rel="noopener">WhatsApp</a> &middot; <a href="{{ rm.sms }}">SMS</a> &middot; {% endif %}<a href="{% url 'payment_new' %}?party={{ p.pk }}">Payment</a> &middot; <a href="{% url 'party_edit' p.pk %}">Edit</a> &middot; <a href="{% url 'party_addresses' p.pk %}">Addresses</a>{% admin_edit_url p as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7">No parties found.</td></tr>{% endfor %}
+  <tr class="grand"><td colspan="5">Total {% if tab == 'creditors' %}payable (Cr){% else %}receivable (Dr){% endif %}</td><td class="n">{% if tab == 'creditors' %}{{ creditor_total|drcr }}{% else %}{{ debtor_total|drcr }}{% endif %}</td><td></td></tr>
+</table>
+<p style="color:var(--mute);font-size:.85rem">Dr = they owe you. Cr = you owe them.</p></div>
+{% endif %}
+</div>
+{% endblock %}

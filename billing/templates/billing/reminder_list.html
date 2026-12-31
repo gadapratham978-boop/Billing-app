@@ -1,0 +1,30 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Payment reminders{% endblock %}
+{% block content %}
+<h2>Payment reminders</h2>
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'report_ageing' %}">Outstanding ageing</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>Overdue by at least (days) <input type="number" name="min_days" min="0" value="{{ min_days }}" style="width:90px"></label>
+  <label>Interest % per year <small>(optional)</small> <input type="number" name="rate" step="0.01" min="0" value="{{ rate }}" style="width:90px"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<p class="no-print" style="color:var(--mute);margin-top:0">A bill is overdue after its date plus the party's credit days. WhatsApp and SMS buttons open the message ready to send; you press Send yourself.</p>
+<div class="card sheet scroll">
+  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px">
+    <div style="font:bold 24px 'Times New Roman',Times,serif">{{ company.name|upper }}</div>
+    <div style="font-weight:bold;margin-top:4px">OVERDUE PAYMENTS &nbsp;|&nbsp; as on {{ today|date:"d-m-Y" }}</div>
+  </div>
+  <table>
+    <tr><th>Party</th><th>Phone</th><th class="n">Bills</th><th class="n">Oldest overdue (days)</th><th class="n">Overdue amount</th><th class="n">Interest</th><th class="no-print">Send</th></tr>
+    {% for r in rows %}
+    <tr><td><a href="{% url 'party_ledger' r.party.pk %}">{{ r.party.name }}</a></td><td>{{ r.party.phone }}</td><td class="n">{{ r.bills|length }}</td><td class="n">{{ r.max_late }}</td>
+      <td class="n"><b>{{ r.amount|inr }}</b></td><td class="n">{{ r.interest|inr }}</td>
+      <td class="no-print">{% include "billing/_send_now.html" with kind="overdue" party_id=r.party.pk %}{% if r.wa %}<a href="{{ r.wa }}" target="_blank" rel="noopener">WhatsApp</a> &middot; <a href="{{ r.sms }}">SMS</a> &middot; {% else %}<small style="color:var(--mute)">no phone</small> &middot; {% endif %}<a href="#" onclick="navigator.clipboard.writeText(this.dataset.t);this.textContent='Copied';return false" data-t="{{ r.text }}">Copy message</a></td></tr>
+    {% empty %}<tr><td colspan="7">No overdue bills. Nice.</td></tr>{% endfor %}
+    <tr class="grand"><td><b>Total</b></td><td></td><td class="n"><b>{{ total.bills }}</b></td><td></td><td class="n"><b>{{ total.amount|inr }}</b></td><td class="n"><b>{{ total.interest|inr }}</b></td><td class="no-print"></td></tr>
+  </table>
+</div>
+{% endblock %}

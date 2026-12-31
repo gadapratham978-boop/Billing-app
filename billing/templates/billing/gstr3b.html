@@ -1,0 +1,60 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}GSTR-3B working sheet{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'gst_home' %}?month={{ month }}">&larr; GST returns</a>
+  <a class="btn" href="{% url 'gstr3b_xlsx' %}?month={{ month }}">Download Excel</a>
+  <button class="btn secondary" onclick="window.print()">Print</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>Return month <input type="month" name="month" value="{{ month }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="msg warning no-print">This is a <b>working sheet</b> to check your books against the GST portal. On the portal, the outward figures in GSTR-3B are filled from your GSTR-1 and cannot be edited, and the credit in Table 4 is filled from GSTR-2B. Claim only the credit the portal shows.</div>
+
+<div class="card sheet">
+  <div class="inv-head"><div><h1>{{ company.name }}</h1><div>GSTR-3B working sheet</div></div><div class="right">{{ label }}<br>GSTIN {{ company.gstin }}</div></div>
+
+  <h4>3.1 Outward supplies</h4>
+  <div class="scroll"><table>
+    <tr><th></th><th class="n">Taxable value</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th></tr>
+    <tr><td>(a) Taxable supplies</td><td class="n">{{ t.t31a.taxable|inr }}</td><td class="n">{{ t.t31a.igst|inr }}</td><td class="n">{{ t.t31a.cgst|inr }}</td><td class="n">{{ t.t31a.sgst|inr }}</td></tr>
+    <tr><td>(c) Nil rated / exempt</td><td class="n">{{ t.t31c|inr }}</td><td></td><td></td><td></td></tr>
+  </table></div>
+
+  <h4>3.2 Inter-state sales to unregistered buyers</h4>
+  <div class="scroll"><table>
+    <tr><th>Place of supply</th><th class="n">Taxable value</th><th class="n">IGST</th></tr>
+    {% for r in t.t32 %}<tr><td>{{ r.pos }} - {{ states|dictget:r.pos }}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.igst|inr }}</td></tr>
+    {% empty %}<tr><td colspan="3">None.</td></tr>{% endfor %}
+  </table></div>
+
+  <h4>4(A)(5) Input tax credit per your purchase bills</h4>
+  <div class="scroll"><table>
+    <tr><th></th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th></tr>
+    <tr><td>Purchases less purchase returns</td><td class="n">{{ t.t4a5.igst|inr }}</td><td class="n">{{ t.t4a5.cgst|inr }}</td><td class="n">{{ t.t4a5.sgst|inr }}</td></tr>
+  </table></div>
+
+  {% if t.expense_itc.igst or t.expense_itc.cgst or t.expense_itc.sgst %}<p style="margin-top:0;color:var(--mute)">Included above: input GST on expenses &mdash; IGST &#8377;{{ t.expense_itc.igst|inr }}, CGST &#8377;{{ t.expense_itc.cgst|inr }}, SGST &#8377;{{ t.expense_itc.sgst|inr }}.</p>{% endif %}
+  <h4>4(D) Credit not allowed (blocked)</h4>
+  <div class="scroll"><table>
+    <tr><th></th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th></tr>
+    <tr><td>Blocked credit on bills and expenses</td><td class="n">{{ t.t4d.igst|inr }}</td><td class="n">{{ t.t4d.cgst|inr }}</td><td class="n">{{ t.t4d.sgst|inr }}</td></tr>
+  </table></div>
+
+  <h4>5 Inward nil-rated / exempt</h4>
+  <p style="margin-top:0">Inter-state &#8377;{{ t.t5.inter|inr }} &middot; Intra-state &#8377;{{ t.t5.intra|inr }}</p>
+
+  <h4>6.1 Estimated payment</h4>
+  <div class="scroll"><table>
+    <tr><th></th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th></tr>
+    <tr><td>Tax payable</td><td class="n">{{ t.liability.igst|inr }}</td><td class="n">{{ t.liability.cgst|inr }}</td><td class="n">{{ t.liability.sgst|inr }}</td></tr>
+    <tr><td>&nbsp;&nbsp;paid with IGST credit</td><td class="n">{{ t.itc_used.igst.igst|inr }}</td><td class="n">{{ t.itc_used.igst.cgst|inr }}</td><td class="n">{{ t.itc_used.igst.sgst|inr }}</td></tr>
+    <tr><td>&nbsp;&nbsp;paid with CGST credit</td><td class="n">{{ t.itc_used.cgst.igst|inr }}</td><td class="n">{{ t.itc_used.cgst.cgst|inr }}</td><td class="n">{{ t.itc_used.cgst.sgst|inr }}</td></tr>
+    <tr><td>&nbsp;&nbsp;paid with SGST credit</td><td class="n">{{ t.itc_used.sgst.igst|inr }}</td><td class="n">{{ t.itc_used.sgst.cgst|inr }}</td><td class="n">{{ t.itc_used.sgst.sgst|inr }}</td></tr>
+    <tr class="grand"><td>Cash to pay</td><td class="n">{{ t.cash.igst|inr }}</td><td class="n">{{ t.cash.cgst|inr }}</td><td class="n">{{ t.cash.sgst|inr }}</td></tr>
+    <tr><td>Credit carried forward</td><td class="n">{{ t.carry.igst|inr }}</td><td class="n">{{ t.carry.cgst|inr }}</td><td class="n">{{ t.carry.sgst|inr }}</td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Credit is used in the order the rules set: IGST credit first against IGST, then CGST and SGST; CGST and SGST credit against their own tax, then IGST. Not included: credit brought forward from earlier months (the Yearly GST summary does carry it forward), reverse-charge purchases, interest and late fee.</p>
+</div>
+{% endblock %}

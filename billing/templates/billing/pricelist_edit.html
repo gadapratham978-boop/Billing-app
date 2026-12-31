@@ -1,0 +1,30 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Price list - {{ pl.name }}{% endblock %}
+{% block content %}
+<h2>Price list: {{ pl.name }}</h2>
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'pricelist_list' %}">&larr; Price lists</a>
+  <button class="btn secondary" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="post" class="card row no-print">{% csrf_token %}
+  <label>Set every rate to the normal sale price plus (%) <small>use a minus for a discount, e.g. -10</small>
+    <input name="apply_pct" type="number" step="0.01" style="width:120px"></label>
+  <button class="btn secondary" style="align-self:end;margin-bottom:10px">Fill all rates</button>
+</form>
+<form method="post">{% csrf_token %}
+  <div class="card sheet scroll">
+    <label class="no-print">List name <input name="name" value="{{ pl.name }}" maxlength="100" style="max-width:300px"></label>
+    <table>
+      <tr><th>Item</th><th>Design</th><th class="n">Normal sale price</th><th class="n">{{ pl.name }} rate</th><th class="n">Difference %</th></tr>
+      {% for r in rows %}
+      <tr><td>{{ r.item.name }}</td><td>{{ r.item.design_no }}</td><td class="n">{{ r.item.sale_price|inr }}</td>
+        <td class="n"><input name="rate_{{ r.item.pk }}" type="number" step="0.01" min="0" value="{% if r.rate is not None %}{{ r.rate }}{% endif %}" placeholder="normal" style="width:110px;text-align:right"></td>
+        <td class="n">{% if r.pct is not None %}{{ r.pct }}{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="5">No items yet.</td></tr>{% endfor %}
+      <tr class="grand"><td colspan="3"><b>Items with a rate in this list</b></td><td class="n"><b>{{ n_rates }}</b></td><td></td></tr>
+    </table>
+    <p style="color:var(--mute);font-size:.85rem">Leave a rate empty to use the normal sale price for that item. Parties using this list: {% for p in parties %}<a href="{% url 'party_ledger' p.pk %}">{{ p.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}none yet (pick it on the party&rsquo;s Edit page){% endfor %}.</p>
+  </div>
+  <div class="actions no-print"><button class="btn">Save rates</button></div>
+</form>
+{% endblock %}

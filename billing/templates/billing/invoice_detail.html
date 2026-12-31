@@ -1,0 +1,177 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}{{ title }} {{ invoice.number|default:"DRAFT" }}{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'invoice_list' %}">&larr; All bills</a>
+  <a class="btn" href="{% url 'invoice_print' invoice.pk %}" target="_blank">Print bill</a>
+  {% if invoice.status != "CANCELLED" %}<a class="btn secondary" href="{% url 'invoice_edit' invoice.pk %}">Edit</a>{% endif %}
+  <span class="badge {{ invoice.status }}" style="align-self:center">{{ invoice.get_status_display }}</span>
+  {% if invoice.status == "DRAFT" %}
+    {% if invoice.is_proforma %}
+    <form method="post" action="{% url 'invoice_convert' invoice.pk %}" onsubmit="return confirm('Convert this proforma to a sale bill?')">{% csrf_token %}<button class="btn">Convert to sale bill</button></form>
+    {% else %}
+    <form method="post" action="{% url 'invoice_post' invoice.pk %}" style="display:flex;gap:6px;align-items:center">{% csrf_token %}
+      {% if not invoice.number and invoice.invoice_type == "SALE" or not invoice.number and invoice.invoice_type == "SALE_RETURN" %}<input name="number" maxlength="16" placeholder="Invoice no. (blank = automatic)" style="width:210px">{% endif %}
+      <button class="btn">Post bill</button></form>
+    {% endif %}
+    <form method="post" action="{% url 'invoice_delete' invoice.pk %}" onsubmit="return confirm('Delete this draft?')">{% csrf_token %}<button class="btn danger">Delete draft</button></form>
+  {% elif invoice.status == "POSTED" %}
+    <form method="post" action="{% url 'invoice_cancel' invoice.pk %}" onsubmit="return askReason(this,'Cancel this bill? A reversing ledger entry will be made.')">{% csrf_token %}<button class="btn danger">Cancel bill</button></form>
+  {% endif %}
+  {% if invoice.status != "DRAFT" and invoice.voucher_id and 'vouchers' in request.perms %}<form method="post" action="{% url 'voucher_delete' %}">{% csrf_token %}<input type="hidden" name="ids" value="{{ invoice.voucher_id }}"><button class="btn danger">Delete bill</button></form>{% endif %}
+  <a class="btn secondary" href="{% url 'party_ledger' invoice.party.pk %}">Party ledger</a>
+  {% if invoice.source_order %}<a class="btn secondary" href="{% url 'order_detail' invoice.source_order.pk %}">From {{ invoice.source_order.number }}</a>{% endif %}
+</div>
+
+<div class="card sheet">
+  <div class="inv-head">
+    <div>
+      <h1>{{ company.name }}</h1>
+      <div>{{ company.address_line }}, {{ company.city }} - {{ company.pincode }}<br>
+      GSTIN: <b>{{ company.gstin }}</b>{% if company.phone %} &middot; {{ company.phone }}{% endif %}</div>
+    </div>
+    <div class="right">
+      <h2 style="margin:0">{{ title }}</h2>
+      {% if invoice.status == "CANCELLED" %}<span class="stamp">CANCELLED</span>{% endif %}
+      {% if invoice.status == "DRAFT" %}<span class="stamp">DRAFT</span>{% endif %}
+      <div>No: <b>{{ invoice.number|default:"-" }}</b><br>Date: <b>{{ invoice.date|date:"d-m-Y" }}</b></div>
+    </div>
+  </div>
+
+  <div class="two">
+    <div><h4>{% if invoice.invoice_type == "PURCHASE" or invoice.invoice_type == "PURCHASE_RETURN" %}Supplier{% else %}Bill to{% endif %}</h4>
+      <b>{{ invoice.party.name }}</b><br>
+      {{ invoice.party.address_line }}{% if invoice.party.city %}, {{ invoice.party.city }}{% endif %}<br>
+      {% if invoice.party.gstin %}GSTIN: {{ invoice.party.gstin }}{% else %}Unregistered{% endif %}
+      &middot; State {{ invoice.party.state_code }}
+    </div>
+    <div><h4>Ship to</h4>
+      {% if invoice.ship_to_name %}<b>{{ invoice.ship_to_name }}</b><br>{{ invoice.ship_to_address }} {{ invoice.ship_to_city }} {{ invoice.ship_to_pincode }}<br>{% if invoice.ship_to_gstin %}GSTIN: {{ invoice.ship_to_gstin }}{% endif %}
+      {% else %}Same as bill to{% endif %}
+      <br>Place of supply: {{ invoice.place_of_supply }} - {{ pos_name }}
+    </div>
+  </div>
+
+  <div class="scroll"><table>
+    <tr><th>#</th><th>Description</th><th>HSN</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Disc%</th><th class="n">Taxable</th><th class="n">GST%</th><th class="n">Amount</th></tr>
+    {% for l in lines %}
+    <tr><td>{{ forloop.counter }}</td>
+      <td>{{ l.item.name }}{% if l.item.design_no %} ({{ l.item.design_no }}){% endif %}{% if l.description %}<br><small>{{ l.description }}</small>{% endif %}</td>
+      <td>{{ l.hsn_code }}</td><td class="n">{{ l.qty|floatformat:"-3" }} {{ l.unit }}</td>
+      <td class="n">{{ l.rate|inr }}</td><td class="n">{{ l.discount_pct|floatformat:"-2" }}</td>
+      <td class="n">{{ l.taxable_value|inr }}</td><td class="n">{{ l.gst_rate|floatformat:"-2" }}</td>
+      <td class="n">{{ l.line_total|inr }}</td></tr>
+    {% endfor %}
+  </table></div>
+
+  <table class="totals" style="margin-top:10px">
+    {% if invoice.discount %}<tr><td>Discount to party (already taken off)</td><td class="n">{{ invoice.discount|inr }}</td></tr>{% endif %}
+    <tr><td>Taxable value</td><td class="n">{{ invoice.taxable_value|inr }}</td></tr>
+    {% if invoice.is_igst %}
+    <tr><td>IGST</td><td class="n">{{ invoice.igst|inr }}</td></tr>
+    {% else %}
+    <tr><td>CGST</td><td class="n">{{ invoice.cgst|inr }}</td></tr>
+    <tr><td>SGST</td><td class="n">{{ invoice.sgst|inr }}</td></tr>
+    {% endif %}
+    {% if invoice.adjustment %}<tr><td>Adjustment</td><td class="n">{{ invoice.adjustment|inr }}</td></tr>{% endif %}
+    {% if invoice.round_off %}<tr><td>Round off</td><td class="n">{{ invoice.round_off|inr }}</td></tr>{% endif %}
+    <tr class="grand"><td>Total</td><td class="n">&#8377; {{ invoice.total|inr }}</td></tr>
+  </table>
+  <p><b>Amount in words:</b> {{ words }}</p>
+
+  {% if invoice.vehicle_no or invoice.transporter_name or invoice.lr_no %}
+  <p style="font-size:.9rem">Transport: {{ invoice.transporter_name }} {% if invoice.vehicle_no %}&middot; Vehicle {{ invoice.vehicle_no }}{% endif %} {% if invoice.lr_no %}&middot; LR {{ invoice.lr_no }}{% endif %}</p>
+  {% endif %}
+  {% if invoice.irn and not invoice.irn_cancelled_at %}
+  <style>.qr svg{width:110px;height:110px}</style>
+  <div style="display:flex;gap:12px;align-items:flex-start;margin:8px 0">
+    {% if qr_svg %}<div class="qr">{{ qr_svg|safe }}</div>{% endif %}
+    <div style="font-size:.8rem;word-break:break-all">IRN: {{ invoice.irn }}<br>Ack no: {{ invoice.ack_no }} &middot; {{ invoice.ack_date|date:"d-m-Y H:i" }}
+      {% if gst.provider_mock %}<br><b style="color:var(--bad)">TEST MODE - not valid for real goods</b>{% endif %}</div>
+  </div>
+  {% endif %}
+  {% if invoice.ewb_no and not invoice.ewb_cancelled_at %}<p style="font-size:.9rem">E-way bill: <b>{{ invoice.ewb_no }}</b>{% if invoice.ewb_valid_till %} &middot; valid till {{ invoice.ewb_valid_till|date:"d-m-Y H:i" }}{% endif %}</p>{% endif %}
+  {% if invoice.division %}<p><b>Division:</b> {{ invoice.division.name }}</p>{% endif %}
+  {% if invoice.salesman %}<p><b>Salesman:</b> {{ invoice.salesman.name }}</p>{% endif %}
+  {% if invoice.notes %}<p><b>Remarks:</b> {{ invoice.notes }}</p>{% endif %}
+  {% if invoice.narration %}<p class="no-print" style="color:var(--mute)"><b>Narration (internal):</b> {{ invoice.narration }}</p>{% endif %}
+  {% if not invoice.itc_eligible %}<p class="no-print" style="color:var(--bad)"><b>Input credit blocked</b> on this bill: the GST was booked as cost, not as Input GST.</p>{% endif %}
+  <div style="display:flex;justify-content:space-between;margin-top:40px">
+    <small>Customer signature</small><small>For {{ company.name }}<br><br>Authorised signatory</small>
+  </div>
+  {% if outstanding is not None %}<p class="no-print" style="color:var(--mute)">Outstanding on this bill: <b>&#8377; {{ outstanding|inr }}</b></p>{% endif %}
+</div>
+
+{% if gst %}
+<div class="card no-print">
+  <h3 style="margin-top:0">GST e-invoice &amp; e-way bill</h3>
+  {% if gst.provider_mock %}<div class="msg error"><b>TEST MODE.</b> Numbers made here come from a test system or are simulated. They are NOT valid for moving real goods.</div>{% endif %}
+
+  <h4 style="margin-bottom:4px">E-invoice (IRN)</h4>
+  {% if invoice.irn %}
+    <p style="word-break:break-all;margin-top:0">IRN: <code>{{ invoice.irn }}</code><br>Ack no {{ invoice.ack_no }} &middot; {{ invoice.ack_date|date:"d-m-Y H:i" }}</p>
+    {% if invoice.irn_cancelled_at %}<p class="neg">IRN cancelled on {{ invoice.irn_cancelled_at|date:"d-m-Y H:i" }}.</p>
+    {% elif gst.can_cancel_irn %}
+    <form method="post" action="{% url 'invoice_irn_cancel' invoice.pk %}" class="row" onsubmit="return confirm('Cancel this IRN?')">{% csrf_token %}
+      <select name="reason">{% for v,l in irn_reasons %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+      <input name="remarks" placeholder="Remarks (optional)" maxlength="100">
+      <button class="btn danger">Cancel IRN</button>
+    </form>
+    {% else %}<small style="color:var(--mute)">An IRN can be cancelled within 24 hours only, and only after its e-way bill is cancelled. Later, issue a credit note.</small>{% endif %}
+  {% elif gst.can_einvoice %}
+    <form method="post" action="{% url 'invoice_einvoice' invoice.pk %}">{% csrf_token %}<button class="btn">Generate e-invoice (IRN)</button></form>
+    {% if not company.einvoice_enabled %}<small style="color:var(--mute)">E-invoicing is switched off for this company (Admin &rarr; Company). You can still generate one.</small>{% endif %}
+  {% else %}<p style="color:var(--mute);margin-top:0">{{ gst.einvoice_note }}</p>{% endif %}
+
+  <h4 style="margin-bottom:4px">E-way bill</h4>
+  {% if gst.has_ewb %}
+    <p style="margin-top:0">No <b>{{ invoice.ewb_no }}</b> &middot; generated {{ invoice.ewb_date|date:"d-m-Y H:i" }}{% if invoice.ewb_valid_till %} &middot; valid till {{ invoice.ewb_valid_till|date:"d-m-Y H:i" }}{% endif %}</p>
+    {% if gst.can_cancel_ewb %}
+    <form method="post" action="{% url 'invoice_ewb_cancel' invoice.pk %}" class="row" onsubmit="return confirm('Cancel this e-way bill?')">{% csrf_token %}
+      <select name="reason">{% for v,l in ewb_reasons %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+      <input name="remarks" placeholder="Remarks (optional)" maxlength="50">
+      <button class="btn danger">Cancel e-way bill</button>
+    </form>
+    {% else %}<small style="color:var(--mute)">An e-way bill can be cancelled within 24 hours of generation only.</small>{% endif %}
+  {% elif gst.can_ewb %}
+    {% if invoice.ewb_cancelled_at %}<p class="neg" style="margin-top:0">Earlier e-way bill {{ invoice.ewb_no }} was cancelled.</p>{% endif %}
+    {% if gst.ewb_advised %}<p style="margin-top:0">Bill value is above &#8377;{{ company.ewb_threshold|inr }}, so an e-way bill is normally needed to move these goods. Rules for movement inside one state differ, so check with your CA.</p>
+    {% else %}<p style="margin-top:0;color:var(--mute)">Bill value is below &#8377;{{ company.ewb_threshold|inr }}. An e-way bill is usually not required.</p>{% endif %}
+    <form method="post" action="{% url 'invoice_ewb' invoice.pk %}">{% csrf_token %}
+      <div class="row">
+        <label>Vehicle no. <input name="vehicle_no" value="{{ invoice.vehicle_no }}" placeholder="TS09AB1234"></label>
+        <label>Distance (km) <input type="number" min="0" name="distance_km" value="{{ invoice.distance_km }}"></label>
+      </div>
+      <div class="row">
+        <label>Transporter <input name="transporter_name" value="{{ invoice.transporter_name }}"></label>
+        <label>Transporter ID <input name="transporter_gstin" maxlength="15" value="{{ invoice.transporter_gstin }}"></label>
+      </div>
+      <div class="row">
+        <label>LR / GR no. <input name="lr_no" value="{{ invoice.lr_no }}"></label>
+        <label>LR date <input type="date" name="lr_date" value="{{ invoice.lr_date|date:'Y-m-d' }}"></label>
+      </div>
+      <button class="btn">Generate e-way bill</button>
+    </form>
+  {% else %}<p style="color:var(--mute);margin-top:0">E-way bill is available for posted sale invoices.</p>{% endif %}
+
+  {% if logs %}
+  <details style="margin-top:12px"><summary>Portal history</summary>
+    <div class="scroll"><table>
+      <tr><th>When</th><th>Action</th><th>Result</th></tr>
+      {% for l in logs %}<tr><td>{{ l.created_at|date:"d-m-Y H:i" }}</td><td>{{ l.get_action_display }}</td>
+        <td>{% if l.success %}<span class="pos">OK</span>{% else %}<span class="neg">{{ l.error }}</span>{% endif %}</td></tr>{% endfor %}
+    </table></div>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card no-print">
+  <h3 style="margin-top:0">Attached documents</h3>
+  {% for a in attachments %}
+    <div><a href="{% url 'document_file' a.pk %}" target="_blank">{{ a.original_name }}</a>
+    <small style="color:var(--mute)">&middot; {{ a.get_kind_display }} &middot; {{ a.doc_date|date:"d-m-Y" }}</small></div>
+  {% empty %}<p style="color:var(--mute);margin-top:0">Nothing attached yet.</p>{% endfor %}
+  <p><a class="btn secondary" href="{% url 'document_upload' %}?invoice={{ invoice.pk }}">+ Attach photo / PDF</a></p>
+</div>
+{% endblock %}

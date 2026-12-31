@@ -1,0 +1,41 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Cheque {{ c.cheque_no }}{% endblock %}
+{% block content %}
+<div class="actions"><a class="btn secondary" href="{% url 'pdc_list' %}">&larr; Cheques</a></div>
+<h2>Cheque {{ c.cheque_no }} <span class="badge {% if c.status == 'CLEARED' %}POSTED{% elif c.status == 'BOUNCED' %}CANCELLED{% endif %}">{{ c.get_status_display }}</span></h2>
+<div class="card">
+  <table>
+    <tr><td>Type</td><td>{{ c.get_direction_display }}</td></tr>
+    <tr><td>Party</td><td><a href="{% url 'party_ledger' c.party.pk %}">{{ c.party.name }}</a></td></tr>
+    <tr><td>Amount</td><td><b>&#8377; {{ c.amount|inr }}</b></td></tr>
+    <tr><td>Date on cheque</td><td>{{ c.cheque_date|date:"d-m-Y" }}{% if c.status == "PENDING" and c.cheque_date <= today %} <span class="neg">(date reached)</span>{% endif %}</td></tr>
+    <tr><td>Drawn on</td><td>{{ c.drawee_bank|default:"-" }}</td></tr>
+    <tr><td>Our bank</td><td>{{ c.bank.name|default:"Default bank" }}</td></tr>
+    <tr><td>Notes</td><td>{{ c.narration|default:"-" }}</td></tr>
+    {% if c.cleared_on %}<tr><td>Cleared on</td><td>{{ c.cleared_on|date:"d-m-Y" }}</td></tr>{% endif %}
+  </table>
+</div>
+
+{% if c.status == "PENDING" %}
+<form method="post" action="{% url 'pdc_action' c.pk 'clear' %}" class="card">{% csrf_token %}
+  <h3 style="margin-top:0">Cheque cleared</h3>
+  <p style="margin-top:0;color:var(--mute)">Books the {% if c.direction == "RECEIVED" %}receipt{% else %}payment{% endif %}, sets it against the oldest unpaid bills, and marks the entry as cleared in the bank.</p>
+  <div class="row">
+    <label>Cleared on <input type="date" name="on" value="{{ today|date:'Y-m-d' }}"></label>
+    <label>Bank
+      <select name="bank"><option value="">{% if c.bank %}{{ c.bank.name }}{% else %}Default bank{% endif %}</option>
+        {% for b in banks %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+      </select></label>
+  </div>
+  <button class="btn">Mark as cleared</button>
+</form>
+<div class="row">
+  <form method="post" action="{% url 'pdc_action' c.pk 'bounce' %}" class="card" onsubmit="return confirm('Mark this cheque as bounced?')">{% csrf_token %}
+    <h3 style="margin-top:0">Bounced</h3><label>Note <input name="note" placeholder="e.g. insufficient funds"></label><button class="btn danger">Mark bounced</button></form>
+  <form method="post" action="{% url 'pdc_action' c.pk 'cancel' %}" class="card" onsubmit="return confirm('Cancel this cheque?')">{% csrf_token %}
+    <h3 style="margin-top:0">Cancelled / returned</h3><label>Note <input name="note" placeholder="e.g. returned to customer"></label><button class="btn danger">Cancel cheque</button></form>
+</div>
+{% elif c.payment %}
+<div class="card">Booked as <a href="{% url 'party_ledger' c.party.pk %}">payment on the party ledger</a> (voucher {{ c.payment.voucher.number }}).</div>
+{% endif %}
+{% endblock %}

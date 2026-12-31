@@ -1,0 +1,21 @@
+{% extends "billing/base.html" %}
+{% block title %}Cash / bank transfer{% endblock %}
+{% block content %}
+<h2>Cash &harr; bank transfer</h2>
+<p style="color:var(--mute)">For cash deposited in the bank, cash withdrawn, or money moved between two banks. It is not income or expense.</p>
+<form method="post" class="card">{% csrf_token %}
+  <div class="row">
+    <label>From
+      <select name="src">{% for k, label in accounts %}<option value="{{ k }}" {% if k == initial.src %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>To
+      <select name="dst">{% for k, label in accounts %}<option value="{{ k }}" {% if k == initial.dst %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row">
+    <label>Amount (&#8377;) <input type="number" step="0.01" min="0.01" name="amount" value="{{ initial.amount }}" required></label>
+    <label>Date <input type="date" name="date" value="{{ initial.date }}" required></label>
+  </div>
+  <label>Reference (slip / cheque / UTR) <input name="reference" value="{{ initial.reference }}"></label>
+  <label>Narration <input name="narration" maxlength="200" value="{{ initial.narration }}"></label>
+  <button class="btn">Save transfer</button>
+</form>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Payments{% endblock %}
+{% block content %}
+<h2>Payments</h2>
+<div class="actions"><a class="btn" href="{% url 'payment_new' %}">+ Record payment</a></div>
+<form method="get" class="card row">
+  <input name="q" value="{{ q }}" placeholder="Search party, reference or note">
+  <button class="btn">Search</button>
+</form>
+<div class="card scroll"><table>
+  <tr><th>Date</th><th>Voucher</th><th>Party</th><th>Type</th><th>Mode</th><th>Against bills</th><th class="n">Amount</th><th></th></tr>
+  {% for p in page %}
+  <tr {% if p.cancelled_at %}style="text-decoration:line-through;color:var(--mute)"{% endif %}>
+    <td>{{ p.date|date:"d-m-Y" }}</td><td>{{ p.voucher.number }}</td><td>{{ p.party.name }}</td>
+    <td>{{ p.get_direction_display }}</td><td>{{ p.get_mode_display }}</td>
+    <td>{% for a in p.allocations.all %}{{ a.invoice.number }} ({{ a.amount|inr }}){% if not forloop.last %}, {% endif %}{% empty %}{% if not p.cancelled_at %}advance / on account{% endif %}{% endfor %}</td>
+    <td class="n">{{ p.amount|inr }}</td>
+    <td style="white-space:nowrap">
+      {% if p.cancelled_at %}Cancelled{% else %}
+      <a class="btn secondary" href="{% url 'payment_new' %}?replace={{ p.pk }}">Edit</a>
+      <form method="post" action="{% url 'payment_cancel' p.pk %}" style="display:inline" onsubmit="return askReason(this,'Cancel this payment? The bills it settled become unpaid again.')">{% csrf_token %}<button class="btn danger">Cancel</button></form>
+      {% endif %}{% admin_edit_url p as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="8">No payments yet.</td></tr>{% endfor %}
+  <tr><td colspan="6">Total received &ndash; all pages, cancelled left out</td><td class="n">{{ received|inr }}</td><td></td></tr>
+  <tr class="grand"><td colspan="6">Total paid</td><td class="n">{{ paid|inr }}</td><td></td></tr>
+</table></div>
+<div class="actions">
+  {% if page.has_previous %}<a class="btn secondary" href="?page={{ page.previous_page_number }}&q={{ q }}">&larr; Newer</a>{% endif %}
+  {% if page.has_next %}<a class="btn secondary" href="?page={{ page.next_page_number }}&q={{ q }}">Older &rarr;</a>{% endif %}
+</div>
+{% endblock %}

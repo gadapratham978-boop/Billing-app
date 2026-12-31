@@ -1,0 +1,21 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}{{ item }} - stock{% endblock %}
+{% block content %}
+<div class="actions"><a class="btn secondary" href="{% url 'stock_list' %}">&larr; Stock</a>
+  <a class="btn" href="{% url 'stock_adjust' %}?kind=ADJUSTMENT">+ Adjustment</a></div>
+<h2>{{ item }}</h2>
+{% if not tracking %}<div class="msg warning">Stock tracking is off, so new bills are not adding rows here.</div>{% endif %}
+<div class="card scroll"><table>
+  <tr><th>Date</th><th>Type</th><th>Details</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th><th class="no-print"></th></tr>
+  {% for m, bal in rows %}
+  <tr><td>{{ m.date|date:"d-m-Y" }}</td><td>{{ m.get_kind_display }}</td>
+    <td>{% if m.invoice %}<a href="{% url 'invoice_detail' m.invoice.pk %}">{{ m.note }}</a>{% else %}{{ m.note }}{% endif %}</td>
+    <td class="n">{% if m.qty > 0 %}{{ m.qty|floatformat:"-3" }}{% endif %}</td>
+    <td class="n">{% if m.qty < 0 %}{{ m.qty|floatformat:"-3" }}{% endif %}</td>
+    <td class="n">{{ bal|floatformat:"-3" }}</td>
+    <td class="no-print">{% if not m.invoice and 'stock_edit' in request.perms %}<a href="{% url 'stock_adjust' %}?edit={{ m.pk }}">Edit</a>
+      <form method="post" action="{% url 'stock_move_delete' m.pk %}" style="display:inline" onsubmit="return askReason(this,'Delete this stock entry?')">{% csrf_token %}<button class="btn secondary">Delete</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7">No movements yet.</td></tr>{% endfor %}
+  <tr class="grand"><td colspan="3"><b>Closing stock</b></td><td class="n"></td><td class="n"></td><td class="n"><b>{{ closing|floatformat:"-3" }}</b></td><td class="no-print"></td></tr>
+</table></div>
+{% endblock %}

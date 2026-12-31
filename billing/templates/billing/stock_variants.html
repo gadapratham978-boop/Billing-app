@@ -1,0 +1,20 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Stock by size and colour{% endblock %}
+{% block content %}
+<div class="actions no-print"><a class="btn secondary" href="{% url 'stock_list' %}">&larr; Stock</a></div>
+<h2>Stock by size &amp; colour</h2>
+{% if not tracking %}<div class="msg warning">Stock tracking is off, so these quantities do not move with bills. Switch it on from the Stock page.</div>{% endif %}
+<form method="get" class="card row no-print">
+  <input name="q" value="{{ q }}" placeholder="Search item, size, colour or barcode">
+  <button class="btn">Search</button>
+</form>
+<div class="card scroll"><table>
+  <tr><th>Item</th><th>Size / colour</th><th>Barcode</th><th class="n">In stock</th></tr>
+  {% for r in rows %}
+  <tr><td><a href="{% url 'item_variants' r.v.item.pk %}">{{ r.v.item }}</a></td><td>{{ r.v.label }}</td><td>{{ r.v.barcode }}</td>
+    <td class="n {% if r.qty < 0 %}neg{% endif %}">{{ r.qty }}</td></tr>
+  {% empty %}<tr><td colspan="4">No sizes or colours yet.</td></tr>{% endfor %}
+  <tr class="grand"><td colspan="3">Total</td><td class="n">{{ total }}</td></tr>
+</table></div>
+<p style="color:var(--mute);font-size:.85rem">Only movements made with a size / colour chosen are counted here: bills where you picked the size or scanned a barcode. Opening stock and adjustments entered without a size appear in the item totals on the main Stock page.</p>
+{% endblock %}

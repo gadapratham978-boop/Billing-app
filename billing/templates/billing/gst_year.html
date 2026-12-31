@@ -1,0 +1,25 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Yearly GST summary{% endblock %}
+{% block content %}
+<div class="actions no-print"><a class="btn secondary" href="{% url 'gst_home' %}">&larr; GST returns</a>
+  <a class="btn secondary" href="{% url 'report_gstr9' %}?fy={{ fy }}">GSTR-9 working sheet</a>
+  <button class="btn secondary" onclick="window.print()">Print</button></div>
+<h2>Yearly GST summary &middot; {{ fy_label }}</h2>
+<form method="get" class="card row no-print">
+  <label>Financial year
+    <select name="fy">{% for y in years %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>{{ y }}-{{ y|add:1|stringformat:"s"|slice:"2:" }}</option>{% endfor %}</select></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="card scroll">
+  <p style="margin-top:0;color:var(--mute)">{{ company.name }} &middot; GSTIN {{ company.gstin }}. Month by month, April to March. Unused credit is carried to the next month, as on the GST portal.</p>
+  <table>
+    <tr><th>Month</th><th class="n">Taxable sales</th><th class="n">Output tax</th><th class="n">Credit brought forward</th><th class="n">New credit</th><th class="n">Cash to pay</th><th class="n">Credit carried forward</th></tr>
+    {% for r in rows %}
+    <tr><td><a href="{% url 'gstr3b' %}?month={{ r.month }}">{{ r.label }}</a></td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.output_tax|inr }}</td>
+      <td class="n">{{ r.itc_in|inr }}</td><td class="n">{{ r.itc_new|inr }}</td><td class="n">{{ r.cash|inr }}</td><td class="n">{{ r.carry|inr }}</td></tr>
+    {% endfor %}
+    <tr class="grand"><td>Year</td><td class="n">{{ totals.taxable|inr }}</td><td class="n">{{ totals.output_tax|inr }}</td><td></td><td class="n">{{ totals.itc_new|inr }}</td><td class="n">{{ totals.cash|inr }}</td><td></td></tr>
+  </table>
+  <p style="color:var(--mute);font-size:.85rem;margin-bottom:0">Worked out from your books (posted bills and expenses), not from the GST portal. Interest, late fees and reverse-charge purchases are not included. Credit shown includes input GST on expenses and leaves out blocked credit.</p>
+</div>
+{% endblock %}

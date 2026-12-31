@@ -1,0 +1,39 @@
+{% extends "billing/base.html" %}
+{% block title %}{{ spec.title }}{% endblock %}
+{% block content %}
+<h2>{{ spec.title }}</h2>
+<p style="color:var(--mute);margin-top:0">{{ spec.help }} It is saved with the journal entries, so you can open and change it later from Accounts &gt; Vouchers. For a note that must carry item lines and GST, use a sales / purchase return bill instead.</p>
+<div class="actions no-print">
+  {% for k, v in kinds %}<a class="btn {% if k != kind %}secondary{% endif %}" href="{% url 'journal_note' k %}">{{ v.title }}</a>{% endfor %}
+  <a class="btn secondary" href="{% url 'journal_new' %}">Journal voucher</a>
+</div>
+<form method="post" class="card">{% csrf_token %}
+  <div class="row">
+    <label>Voucher no. <input value="{{ voucher_no }}" readonly style="background:var(--soft,#f3f4f6);font-weight:600" title="Given automatically when you save (no gaps in the series)."></label>
+    <label>Date <input type="date" name="date" value="{{ form.date }}" required></label>
+    <label>Division
+      <select name="division"><option value="">&mdash;</option>
+        {% for d in divisions %}<option value="{{ d.id }}" {% if form.division == d.id|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="row">
+    <label>{% if spec.kind == "CUSTOMER" %}Customer{% else %}Supplier{% endif %}
+      <select name="party" required><option value="">Choose&hellip;</option>
+        {% for p in parties %}<option value="{{ p.pk }}" {% if form.party == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+    <label>Against bill no. <small>(optional)</small> <input name="ref" maxlength="100" value="{{ form.ref }}" placeholder="e.g. INV/26-27/00012"></label>
+    <label>Amount (&#8377;) <input type="number" step="0.01" min="0.01" name="amount" value="{{ form.amount }}" required></label>
+  </div>
+  <div class="row">
+    <label>{% if spec.side == "CR" %}Debit{% else %}Credit{% endif %} ledger <small>(the other side of the note)</small>
+      <select name="ledger" required>
+        {% for label, accs in groups %}<optgroup label="{{ label }}">{% for a in accs %}<option value="{{ a.pk }}" {% if form.ledger == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</optgroup>{% endfor %}
+      </select></label>
+    <label>Reason <small>(narration)</small> <input name="reason" maxlength="250" value="{{ form.reason }}" placeholder="e.g. goods returned, rate difference"></label>
+  </div>
+  <label>Remarks <input name="remarks" maxlength="300" value="{{ form.remarks }}"></label>
+  <p style="color:var(--mute);font-size:.85rem">
+    {% if spec.side == "CR" %}The {% if spec.kind == "CUSTOMER" %}customer{% else %}supplier{% endif %}'s account is <b>credited</b> and the chosen ledger is <b>debited</b>.
+    {% else %}The {% if spec.kind == "CUSTOMER" %}customer{% else %}supplier{% endif %}'s account is <b>debited</b> and the chosen ledger is <b>credited</b>.{% endif %}</p>
+  <button class="btn">Post {{ spec.title|lower }}</button>
+  <a class="btn secondary" href="{% url 'voucher_list' %}">Cancel</a>
+</form>
+{% endblock %}

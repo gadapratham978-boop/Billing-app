@@ -1,0 +1,43 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}GSTR-9 working sheet{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'gst_home' %}">&larr; GST returns</a>
+  <a class="btn secondary" href="{% url 'gst_year' %}?fy={{ fy }}">Monthly summary</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>Financial year
+    <select name="fy">{% for y in years %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>{{ y }}-{{ y|add:1|stringformat:"s"|slice:"2:" }}</option>{% endfor %}</select></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="card sheet">
+  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px">
+    <div style="font:bold 24px 'Times New Roman',Times,serif">{{ company.name|upper }}</div>
+    <div style="font-weight:bold;margin-top:4px">GSTR-9 WORKING SHEET &nbsp;|&nbsp; FY {{ fy_label }} &nbsp;|&nbsp; GSTIN {{ company.gstin }}</div>
+  </div>
+  {% for s in sections %}
+  <h3>{{ s.title }}</h3>
+  <div class="scroll"><table>
+    <tr><th>Table</th><th>Particulars</th><th class="n">Taxable value</th><th class="n">Integrated tax</th><th class="n">Central tax</th><th class="n">State/UT tax</th></tr>
+    {% for ref, label, v in s.rows %}<tr><td>{{ ref }}</td><td>{{ label }}</td><td class="n">{{ v.taxable|inr }}</td><td class="n">{{ v.igst|inr }}</td><td class="n">{{ v.cgst|inr }}</td><td class="n">{{ v.sgst|inr }}</td></tr>{% endfor %}
+    <tr class="grand"><td><b>{{ s.total.0 }}</b></td><td><b>{{ s.total.1 }}</b></td><td class="n"><b>{{ s.total.2.taxable|inr }}</b></td><td class="n"><b>{{ s.total.2.igst|inr }}</b></td><td class="n"><b>{{ s.total.2.cgst|inr }}</b></td><td class="n"><b>{{ s.total.2.sgst|inr }}</b></td></tr>
+  </table></div>
+  {% endfor %}
+  <h3>9. Tax paid</h3>
+  <div class="scroll"><table>
+    <tr><th>Particulars</th><th class="n">Amount</th></tr>
+    <tr><td>Tax payable (output GST for the year)</td><td class="n">{{ paid.payable|inr }}</td></tr>
+    <tr><td>Paid through input tax credit</td><td class="n">{{ paid.itc|inr }}</td></tr>
+    <tr class="grand"><td><b>Paid in cash (to pay on returns)</b></td><td class="n"><b>{{ paid.cash|inr }}</b></td></tr>
+  </table></div>
+  <h3>17. HSN-wise summary of outward supplies</h3>
+  <div class="scroll"><table>
+    <tr><th>HSN</th><th>Description</th><th>UQC</th><th class="n">Quantity</th><th class="n">GST rate %</th><th class="n">Taxable value</th><th class="n">Integrated tax</th><th class="n">Central tax</th><th class="n">State/UT tax</th></tr>
+    {% for r in hsn_rows %}<tr><td>{{ r.hsn }}</td><td>{{ r.desc }}</td><td>{{ r.uqc }}</td><td class="n">{{ r.qty|floatformat:"-3" }}</td><td class="n">{{ r.rate|floatformat:"-2" }}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.igst|inr }}</td><td class="n">{{ r.cgst|inr }}</td><td class="n">{{ r.sgst|inr }}</td></tr>
+    {% empty %}<tr><td colspan="9">No sales in this year.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="3"><b>Total</b></td><td class="n"><b>{{ hsn_qty|floatformat:"-3" }}</b></td><td></td><td class="n"><b>{{ hsn_total.taxable|inr }}</b></td><td class="n"><b>{{ hsn_total.igst|inr }}</b></td><td class="n"><b>{{ hsn_total.cgst|inr }}</b></td><td class="n"><b>{{ hsn_total.sgst|inr }}</b></td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Worked out from posted bills and expenses, so it is a guide for filling the annual return on the GST portal (April {{ fy }} to March {{ fy|add:1 }}). Exports, reverse charge, imports, ITC reversals, amendments and Tables 10&ndash;16 (items declared in the next year, late fees, demands) are not in the books and must be added by hand. Compare the totals with your twelve GSTR-3B returns before filing.</p>
+</div>
+{% endblock %}

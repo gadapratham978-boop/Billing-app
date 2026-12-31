@@ -1,0 +1,21 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Divisions{% endblock %}
+{% block content %}
+<h2>Divisions</h2>
+<p style="color:var(--mute);margin-top:0">A division is a brand or a client you work for. Tag bills, payments and expenses with a division, then see sales, costs and profit for each one in the <a href="{% url 'report_division' %}">Division report</a>. The figures below are for this financial year.</p>
+<form method="post" class="card row">{% csrf_token %}
+  <label style="flex:2">Brand or client name <input name="name" maxlength="100" required placeholder="e.g. Levis, or Axe Designing"></label>
+  <label style="flex:2">Note <input name="note" maxlength="200" placeholder="optional"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Add division</button>
+</form>
+<div class="card scroll"><table>
+  <tr><th>Division</th><th>Note</th><th class="n">Sales</th><th class="n">Purchases</th><th class="n">Expenses</th><th class="n">Profit</th><th></th></tr>
+  {% for r in rows %}
+  <tr {% if not r.d.is_active %}style="color:var(--mute)"{% endif %}>
+    <td><a href="{% url 'report_division' %}?division={{ r.d.pk }}">{{ r.d.name }}</a>{% if not r.d.is_active %} (hidden){% endif %}</td><td>{{ r.d.note }}</td>
+    <td class="n">{% if r.f %}{{ r.f.sales|inr }}{% endif %}</td><td class="n">{% if r.f %}{{ r.f.purchases|inr }}{% endif %}</td>
+    <td class="n">{% if r.f %}{{ r.f.expenses|inr }}{% endif %}</td><td class="n">{% if r.f %}{{ r.f.profit|inr }}{% endif %}</td>
+    <td><form method="post" action="{% url 'division_toggle' r.d.pk %}" style="display:inline">{% csrf_token %}<button class="btn secondary">{% if r.d.is_active %}Hide{% else %}Show{% endif %}</button></form>{% admin_edit_url r.d as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7">No divisions yet. Add your first brand or client above.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

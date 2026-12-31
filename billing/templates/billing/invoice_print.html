@@ -1,0 +1,124 @@
+{% load billing_extras %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>{{ title }} {{ invoice.number|default:"DRAFT" }}</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11.5px;line-height:1.3;color:#000;background:#e8e8e8}
+.bar{width:198mm;margin:10px auto;display:flex;gap:8px}
+.bar button,.bar a{font:14px Arial;padding:6px 14px;border:1px solid #333;background:#fff;cursor:pointer;text-decoration:none;color:#000}
+.page{width:198mm;height:284mm;margin:0 auto 14px;background:#fff;border:1.5px solid #000;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.top{display:flex;justify-content:space-between;align-items:flex-end;padding:3px 7px 1px}
+.top h1{margin:0;font:bold 27px "Times New Roman",Times,serif;letter-spacing:.3px}
+.top .g{font-size:16px;font-weight:bold}
+.addr{padding:2px 7px 3px;font-size:10.3px;border-bottom:1px solid #000}
+.ttl{text-align:center;font-weight:bold;font-size:13px;border-bottom:1px solid #000;padding:1px 0}
+.parties{display:flex;border-bottom:1px solid #000}
+.parties>div{padding:2px 6px 4px}
+.parties .l{width:61%;border-right:1px solid #000;padding:0}
+.parties .l .blk{padding:2px 6px 4px}
+.parties .l .blk+.blk{border-top:1px solid #000}
+.parties .r{width:39%;padding:2px 6px}
+.u{font-weight:bold;text-decoration:underline}
+.kv{display:flex}.kv span:first-child{width:78px}
+.items{flex:1;display:flex}
+.items table{width:100%;height:100%;border-collapse:collapse;table-layout:fixed}
+.items th{border-bottom:1px solid #000;border-right:1px solid #000;font-weight:normal;padding:1px 4px;text-align:left;height:20px}
+.items td{border-right:1px solid #000;padding:1px 4px;vertical-align:top}
+.items th:last-child,.items td:last-child{border-right:0}
+.items tr.fill td{height:100%}
+.items tr.tot td{border-top:1px solid #000;border-bottom:1px solid #000;height:20px;vertical-align:middle}
+.n{text-align:right}.c{text-align:center}
+.foot{display:flex}
+.foot .l{width:61%;border-right:1px solid #000;display:flex;flex-direction:column}
+.foot .l .bk{padding:2px 6px}
+.foot .l .words{margin-top:auto;border-top:1px solid #000;padding:2px 6px}
+.foot .r{width:39%;padding:3px 6px 3px 0}
+.foot .r table{width:100%;border-collapse:collapse}
+.foot .r td{padding:1px 4px}
+.foot .r td.v{border:1px solid #000;width:46%;text-align:right}
+.words small{font-size:9.5px}
+.jur{display:flex;justify-content:space-between;border-top:1px solid #000;padding:3px 7px;font-size:12px}
+.jur b{font-size:13px}
+.sig{display:flex;justify-content:space-between;padding:30px 14px 5px;font-size:11.5px}
+.mark{position:absolute;top:40%;left:14%;font-size:80px;color:rgba(200,0,0,.16);transform:rotate(-25deg);font-weight:bold;pointer-events:none}
+@media print{body{background:#fff;padding:6mm}.bar{display:none}.page{width:100%;height:calc(100vh - 13mm);margin:0}}
+</style></head><body>
+<div class="bar"><button onclick="window.print()">Print</button><a href="{% url 'invoice_detail' invoice.pk %}">&larr; Back to bill</a></div>
+<div class="page">
+  {% if invoice.status == "CANCELLED" %}<div class="mark">CANCELLED</div>{% endif %}
+  <div class="top"><h1>{{ company.name|upper }}</h1><span class="g">GSTIN : {{ company.gstin }}</span></div>
+  <div class="addr">{{ company.address_line }}, {{ company.city }} - {{ company.pincode }}.{% if company.phone %} Ph : {{ company.phone }}{% endif %}{% if company.email %} E-mail ID : {{ company.email }}{% endif %}</div>
+  <div class="ttl">{{ title }}</div>
+  <div class="parties">
+    <div class="l">
+      <div class="blk"><span class="u">{% if is_purchase %}SUPPLIER ADDRESS{% else %}BILLING ADDRESS{% endif %}</span><br>
+        <b>{{ invoice.party.name|upper }}</b><br>
+        {{ invoice.party.address_line }}{% if invoice.party.city %}, {{ invoice.party.city }}{% endif %}{% if invoice.party.pincode %} - {{ invoice.party.pincode }}{% endif %}.<br>
+        GST No.: {% if invoice.party.gstin %}{{ invoice.party.gstin }}{% else %}Unregistered{% endif %}</div>
+      <div class="blk"><span class="u">SHIPPING ADDRESS</span><br>
+        {% if invoice.ship_to_name %}
+          <b>{{ invoice.ship_to_name|upper }}</b><br>
+          {{ invoice.ship_to_address }}{% if invoice.ship_to_city %}, {{ invoice.ship_to_city }}{% endif %}{% if invoice.ship_to_pincode %} - {{ invoice.ship_to_pincode }}{% endif %}.<br>
+          GST No.: {{ invoice.ship_to_gstin|default:"-" }}
+        {% else %}
+          <b>{{ invoice.party.name|upper }}</b><br>
+          {{ invoice.party.address_line }}{% if invoice.party.city %}, {{ invoice.party.city }}{% endif %}{% if invoice.party.pincode %} - {{ invoice.party.pincode }}{% endif %}.<br>
+          GST No.: {% if invoice.party.gstin %}{{ invoice.party.gstin }}{% else %}Unregistered{% endif %}
+        {% endif %}</div>
+    </div>
+    <div class="r">
+      <div class="kv"><span>{% if invoice.invoice_type == "SALE_RETURN" or invoice.invoice_type == "PURCHASE_RETURN" %}Note No.{% else %}Invoice No.{% endif %}</span><span>: {{ invoice.number|default:"(draft)" }}</span></div>
+      <div class="kv"><span>Date</span><span>: {{ invoice.date|date:"d-m-Y" }}</span></div>
+      {% if invoice.ref_number %}<div class="kv"><span>Against bill</span><span>: {{ invoice.ref_number }}{% if invoice.ref_date %} dt. {{ invoice.ref_date|date:"d-m-Y" }}{% endif %}</span></div>{% endif %}
+      <div class="kv"><span>Remarks</span><span>: {{ invoice.notes }}</span></div>
+      <div style="margin-top:20px">Transport : {{ invoice.transporter_name }}{% if invoice.vehicle_no %} {{ invoice.vehicle_no }}{% endif %}{% if invoice.lr_no %} &middot; LR {{ invoice.lr_no }}{% endif %}</div>
+      {% if invoice.ewb_no and not invoice.ewb_cancelled_at %}<div>E-way bill : {{ invoice.ewb_no }}</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="items"><table>
+    <colgroup><col style="width:5.5%"><col><col style="width:10.5%"><col style="width:12%"><col style="width:8.5%">
+      {% if invoice.is_igst %}<col style="width:20%">{% else %}<col style="width:7%"><col style="width:7%"><col style="width:6.5%">{% endif %}<col style="width:12.5%"></colgroup>
+    <tr style="border-top:1px solid #000"><th>S.No.</th><th>Product</th><th>HSN/SAC</th><th class="n">Qty</th><th class="n">Rate</th>
+      {% if invoice.is_igst %}<th class="n">IGST %</th>{% else %}<th class="n">SGST %</th><th class="n">CGST %</th><th class="n">IGST %</th>{% endif %}
+      <th class="n">Gross Amount</th></tr>
+    {% for r in rows %}
+    <tr><td class="c">{{ forloop.counter }}</td>
+      <td>{{ r.line.item.name }}{% if r.line.variant %} - {{ r.line.variant.label }}{% endif %}{% if r.line.description %} ({{ r.line.description }}){% endif %}</td>
+      <td>{{ r.line.hsn_code }}</td><td class="n">{{ r.line.qty|floatformat:2 }} {{ r.line.unit.title }}</td><td class="n">{{ r.line.rate|inr }}</td>
+      {% if invoice.is_igst %}<td class="n">{{ r.line.gst_rate|floatformat:2 }}%</td>{% else %}<td class="n">{{ r.half|floatformat:2 }}%</td><td class="n">{{ r.half|floatformat:2 }}%</td><td></td>{% endif %}
+      <td class="n">{{ r.gross|inr }}</td></tr>
+    {% endfor %}
+    <tr class="fill"><td></td><td></td><td></td><td></td><td></td>{% if invoice.is_igst %}<td></td>{% else %}<td></td><td></td><td></td>{% endif %}<td></td></tr>
+    <tr class="tot"><td>Total</td><td></td><td></td><td class="n">{{ qty_total|floatformat:2 }} {{ unit.title }}</td><td></td>
+      {% if invoice.is_igst %}<td></td>{% else %}<td></td><td></td><td></td>{% endif %}<td class="n">{{ gross|inr }}</td></tr>
+  </table></div>
+
+  <div class="foot">
+    <div class="l">
+      <div class="bk">
+        {% if bank %}<b>Our Bank:</b> {{ bank.bank_name|default:bank.name }}{% if bank.account_no %} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>A/c No :</b> {{ bank.account_no }}{% endif %}<br>
+        {% if bank.ifsc %}<b>IFSC :</b> {{ bank.ifsc }}{% endif %}{% if bank.branch %} &nbsp;&nbsp;&nbsp;&nbsp;<b>Branch :</b> {{ bank.branch }}{% endif %}<br>{% endif %}
+        <span class="u">Terms &amp; Conditions</span><br>
+        {% for t in terms %}{{ forloop.counter }}. {{ t }}<br>{% endfor %}
+      </div>
+      <div class="words"><b>Rupees In Words :</b> <small>{{ words }}</small></div>
+    </div>
+    <div class="r"><table>
+      <tr><td class="n">Gross Amount :</td><td class="v">{{ gross|inr }}</td></tr>
+      <tr><td class="n">Discount :</td><td class="v">{{ discount|inr }}</td></tr>
+      <tr><td class="n">Taxable Amount :</td><td class="v">{{ invoice.taxable_value|inr }}</td></tr>
+      <tr><td class="n">SGST :</td><td class="v">{{ invoice.sgst|inr }}</td></tr>
+      <tr><td class="n">CGST :</td><td class="v">{{ invoice.cgst|inr }}</td></tr>
+      <tr><td class="n">IGST :</td><td class="v">{{ invoice.igst|inr }}</td></tr>
+      {% if invoice.adjustment %}<tr><td class="n">Adjustment :</td><td class="v">{{ invoice.adjustment|inr }}</td></tr>{% endif %}
+      <tr><td class="n">Round Off :</td><td class="v">{{ invoice.round_off|inr }}</td></tr>
+      <tr><td class="n">Invoice Amount :</td><td class="v">{{ invoice.total|inr }}</td></tr>
+    </table></div>
+  </div>
+  <div class="jur"><span>Subject to {{ company.city }} Jurisdiction</span><span>For &nbsp;<b>{{ company.name|upper }}</b></span></div>
+  <div class="sig"><span>Customer's Sign &amp; Staamp</span><span>Checked By.</span><span>Authorised Signature</span></div>
+</div>
+</body></html>

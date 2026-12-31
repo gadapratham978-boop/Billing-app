@@ -1,0 +1,28 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Opening Balance Control{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'report_tb' %}?on={{ as_on|date:'Y-m-d' }}">&larr; Trial Balance</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>As on <input type="date" name="on" value="{{ as_on|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="card sheet scroll">
+  <div class="inv-head"><div><h1>{{ company.name }}</h1><div>Opening Balance Control &ndash; how it is worked out</div></div>
+    <div class="right">As on {{ as_on|date:"d-m-Y" }}</div></div>
+  <p style="margin-top:0">These are the balances carried forward into the financial year starting {{ year_start|date:"d-m-Y" }}: each ledger's closing balance of the year before,
+     and your opening stock as a debit. If the debits and credits do not match, the Opening Balance Control shows the difference. When everything carried forward tallies, it is nil and does not appear.</p>
+  <table>
+    <tr><th>Ledger</th><th>Group</th><th class="n">Debit</th><th class="n">Credit</th></tr>
+    {% for r in rows %}<tr><td>{{ r.name }}</td><td>{{ r.group }}</td><td class="n">{% if r.dr %}{{ r.dr|inr }}{% endif %}</td><td class="n">{% if r.cr %}{{ r.cr|inr }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4">No balances carried forward.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="2">Total carried forward</td><td class="n">{{ dr|inr }}</td><td class="n">{{ cr|inr }}</td></tr>
+    {% if control %}
+    <tr><td colspan="2"><b>Opening Balance Control</b> (difference: {{ dr|inr }} &minus; {{ cr|inr }} = {{ diff|inr }})</td><td class="n">{% if ctrl_dr %}{{ ctrl_dr|inr }}{% endif %}</td><td class="n">{% if ctrl_cr %}{{ ctrl_cr|inr }}{% endif %}</td></tr>
+    <tr class="grand"><td colspan="2">Total after control</td><td class="n">{{ total|inr }}</td><td class="n">{{ total|inr }}</td></tr>
+    {% else %}<tr><td colspan="4"><b>Everything carried forward tallies &ndash; no Opening Balance Control is needed.</b></td></tr>{% endif %}
+  </table>
+</div>
+{% endblock %}

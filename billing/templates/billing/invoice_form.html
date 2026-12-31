@@ -1,0 +1,371 @@
+{% extends "billing/base.html" %}
+{% block title %}{% if edit %}Edit bill{% elif proforma %}New proforma bill{% else %}New bill{% endif %}{% endblock %}
+{% block content %}
+<h2>{% if edit %}Edit {{ edit.get_invoice_type_display|lower }}{% if edit.is_proforma %} (proforma){% endif %} {{ edit.number|default:"(draft)" }}{% elif proforma %}New proforma bill{% else %}New bill{% endif %}</h2>
+{% if edit and edit.status == "POSTED" %}<div class="msg">This bill is posted. Saving changes it in place: same bill number and voucher number, with the ledger and stock updated. Nothing is shown as cancelled.</div>{% endif %}
+<form method="post" id="inv-form">
+{% csrf_token %}
+{% if proforma %}<input type="hidden" name="proforma" value="1">{% endif %}
+<div class="card">
+  <div class="row">
+    <label {% if proforma %}hidden{% endif %}>Bill type
+      <select name="invoice_type" id="invoice_type" {% if edit %}disabled title="The bill type cannot be changed"{% endif %}>
+        {% for v,l in types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+      </select></label>
+    <label>Date <input type="date" name="date" value="{{ today|date:'Y-m-d' }}" required></label>
+  </div>
+  <label>Party
+    <select name="party" id="party" required>
+      <option value="">Select party&hellip;</option>
+      <optgroup label="Sundry Debtors (customers)">{% for p in debtors %}<option value="{{ p.id }}">{{ p }}</option>{% endfor %}</optgroup>
+      <optgroup label="Sundry Creditors (suppliers)">{% for p in creditors %}<option value="{{ p.id }}">{{ p }}</option>{% endfor %}</optgroup>
+    </select></label>
+  <div class="row" id="refrow" hidden>
+    <label>Against original bill <small>(optional)</small>
+      <select name="ref_number" id="ref_number"><option value="">&mdash; none &mdash;</option></select></label>
+    <label>Original bill date <input type="date" name="ref_date"></label>
+  </div>
+  <label>Place of supply
+    <select name="place_of_supply" id="pos">
+      {% for code,name in states %}<option value="{{ code }}">{{ code }} - {{ name }}</option>{% endfor %}
+    </select></label>
+  <label id="numrow"><span id="numlabel">Invoice number</span>
+    <input name="number" id="numinput" maxlength="16" placeholder="Leave blank for the next automatic number"></label>
+  <label id="blockrow" hidden style="display:flex;gap:8px;align-items:center">
+    <input type="checkbox" name="itc_blocked" value="1" style="width:auto">
+    <span>Input credit blocked on this bill <small>(e.g. food, personal use, motor cars &mdash; the GST is then treated as cost, not claimed)</small></span></label>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Items</h3>
+  <div class="row no-print" style="margin-bottom:8px">
+    <input id="scan" placeholder="Scan a barcode here, or type it and press Enter" autocomplete="off" inputmode="numeric">
+    <button type="button" class="btn secondary" id="cam" hidden style="align-self:center">Scan with camera</button>
+  </div>
+  <div id="scanmsg" style="color:var(--mute);font-size:.85rem;margin-bottom:6px"></div>
+  <video id="camview" playsinline muted hidden style="width:100%;max-width:360px;border-radius:8px"></video>
+  <div id="rows"></div>
+  <button type="button" class="btn secondary" id="add">+ Add item</button>
+</div>
+
+<div class="card">
+  <label>Division <small>(brand or client this bill is for; used for division reports)</small>
+    <select name="division"><option value="">None</option>
+      {% for d in divisions %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+  <label>Salesman <small>(optional; used for salesman reports and commission)</small>
+    <select name="salesman"><option value="">None</option>
+      {% for s in salesmen %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
+  <div class="row">
+    <label>Discount to party (&#8377;) <small>(whole bill; taken off before GST)</small>
+      <input name="discount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></label>
+    <label>Adjustment (&#8377;) <small>(+ adds to / &minus; takes off the bill total)</small>
+      <input name="adjustment" type="number" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+  </div>
+  <label>Remarks <small>(printed on the bill, e.g. payment terms)</small>
+    <input name="remarks" maxlength="300"></label>
+  <label>Narration <small>(internal, appears in the party ledger only)</small>
+    <input name="narration" maxlength="300"></label>
+</div>
+
+<details class="card">
+  <summary><b>Ship-to &amp; transport</b> (optional, needed for e-way bill)</summary>
+  <div style="margin-top:10px">
+    <p style="color:var(--mute);font-size:.85rem;margin-top:0">Fill ship-to only if goods go to a different address than the party's. Use URP as GSTIN for an unregistered consignee.</p>
+    <label>Saved shipping address <select id="shipsel"><option value="">Same as billing / type below</option></select></label>
+    <div class="row">
+      <label>Ship-to name <input name="ship_to_name"></label>
+      <label>Ship-to GSTIN <input name="ship_to_gstin" maxlength="15"></label>
+    </div>
+    <label>Ship-to address <input name="ship_to_address"></label>
+    <div class="row">
+      <label>City <input name="ship_to_city"></label>
+      <label>Pincode <input name="ship_to_pincode" maxlength="6"></label>
+      <label>State code <input name="ship_to_state_code" maxlength="2"></label>
+    </div>
+    <div class="row">
+      <label>Transporter <input name="transporter_name"></label>
+      <label>Transporter ID <input name="transporter_gstin" maxlength="15"></label>
+    </div>
+    <div class="row">
+      <label>Vehicle no. <input name="vehicle_no" maxlength="15"></label>
+      <label>Distance (km) <input name="distance_km" type="number" min="0"></label>
+      <label>LR / GR no. <input name="lr_no"></label>
+    </div>
+  </div>
+</details>
+
+<div class="card total">Approx. total: <b>&#8377; <span id="total">0.00</span></b>
+  <div style="font-size:.8rem;color:var(--mute)">Final amount is calculated when you save.</div></div>
+<div class="actions">
+  {% if edit and not edit.status == "DRAFT" or edit and proforma %}
+  <button class="btn" name="action" value="save">Save changes</button>
+  <a class="btn secondary" href="{% url 'invoice_detail' edit.pk %}">Cancel</a>
+  {% elif proforma %}
+  <button class="btn" name="action" value="draft">Save proforma</button>
+  {% else %}
+  <button class="btn" name="action" value="post">Save &amp; post</button>
+  <button class="btn secondary" name="action" value="draft">Save as draft</button>
+  {% if edit %}<a class="btn secondary" href="{% url 'invoice_detail' edit.pk %}">Cancel</a>{% endif %}
+  {% endif %}
+</div>
+</form>
+
+<template id="row-tpl">
+  <div class="line">
+    <select name="item" class="item">
+      <option value="">Select item&hellip;</option>
+      {% for it in item_list %}<option value="{{ it.id }}">{{ it }}</option>{% endfor %}
+    </select>
+    <select name="variant" class="variant" style="margin-top:6px" hidden><option value="">Size / colour&hellip;</option></select>
+    <input name="desc" placeholder="Note (optional)" style="margin-top:6px">
+    <div class="grid3" style="margin-top:6px">
+      <label>Qty <input name="qty" type="number" step="0.001" min="0" value="1" class="qty"></label>
+      <label>Rate <input name="rate" type="number" step="0.01" min="0" class="rate"></label>
+      <label>Disc % <input name="disc" type="number" step="0.01" min="0" max="100" value="0" class="disc"></label>
+    </div>
+    <div class="meta"><span class="hsn"></span><span class="ltotal"></span>
+      <button type="button" class="link remove">Remove</button></div>
+  </div>
+</template>
+
+{{ item_data|json_script:"item-data" }}
+{{ slab|json_script:"slab-data" }}
+{{ party_states|json_script:"party-states" }}
+{{ party_prices|json_script:"party-prices" }}
+{{ party_ship|json_script:"party-ship" }}
+{{ prefill|json_script:"prefill" }}
+<script>
+(function () {
+  const ITEMS = JSON.parse(document.getElementById('item-data').textContent);
+  const PSTATE = JSON.parse(document.getElementById('party-states').textContent);
+  const PP = JSON.parse(document.getElementById('party-prices').textContent);   // customer price lists
+  const PSHIP = JSON.parse(document.getElementById('party-ship').textContent);  // saved shipping addresses
+  const PRE = JSON.parse(document.getElementById('prefill').textContent);
+  const COMPANY_STATE = "{{ company.state_code }}";
+  const form = document.getElementById('inv-form');
+  const rows = document.getElementById('rows');
+  const tpl = document.getElementById('row-tpl');
+  const typeSel = document.getElementById('invoice_type');
+  const partySel = document.getElementById('party');
+  const shipSel = document.getElementById('shipsel');
+  const shipField = function (n) { return document.querySelector('[name=' + n + ']'); };
+  function applyShip(a) {
+    shipField('ship_to_name').value = a ? a.name : ''; shipField('ship_to_gstin').value = a ? a.gstin : '';
+    shipField('ship_to_address').value = a ? a.address : ''; shipField('ship_to_city').value = a ? a.city : '';
+    shipField('ship_to_pincode').value = a ? a.pincode : ''; shipField('ship_to_state_code').value = a ? a.state : '';
+  }
+  function loadShip(useDefault) {
+    const list = PSHIP[partySel.value] || [];
+    shipSel.innerHTML = '<option value="">Same as billing / type below</option>';
+    list.forEach(function (a) { const o = document.createElement('option'); o.value = a.id; o.textContent = a.label + (a.default ? ' (default)' : ''); shipSel.appendChild(o); });
+    const d = list.find(function (a) { return a.default; });
+    if (useDefault && d && !shipField('ship_to_name').value) { shipSel.value = d.id; applyShip(d); shipSel.closest('details').open = true; }
+  }
+  shipSel.addEventListener('change', function () {
+    const a = (PSHIP[partySel.value] || []).find(function (x) { return String(x.id) === shipSel.value; });
+    applyShip(a || null);
+  });
+  partySel.addEventListener('change', function () { if (!isPurchase()) { applyShip(null); } loadShip(!isPurchase()); });
+  loadShip(false);
+  partySel.addEventListener('change', function () {   // switch rates to the new party's price list
+    rows.querySelectorAll('.line').forEach(function (l) {
+      const it = ITEMS[l.querySelector('.item').value], rt = l.querySelector('.rate');
+      if (it && rt.dataset.manual !== '1') rt.value = priceOf(l.querySelector('.item').value, it);
+    });
+    recalc();
+  });
+  const posSel = document.getElementById('pos');
+  const numRow = document.getElementById('numrow');
+  const isPurchase = () => typeSel.value === 'PURCHASE' || typeSel.value === 'PURCHASE_RETURN';
+  const priceOf = (id, it) => isPurchase() ? it.purchase : (((PP[partySel.value] || {})[id]) || it.sale);
+
+  function setPos() {
+    posSel.value = isPurchase() ? COMPANY_STATE : (PSTATE[partySel.value] || COMPANY_STATE);
+  }
+  const blockRow = document.getElementById('blockrow');
+  const PROFORMA = {{ proforma|yesno:"true,false" }};
+  function toggleNum() {
+    blockRow.hidden = !isPurchase() || typeSel.value === 'PURCHASE_RETURN';
+    document.getElementById('refrow').hidden = !/_RETURN$/.test(typeSel.value);
+    const lab = document.getElementById('numlabel'), inp = document.getElementById('numinput');
+    if (isPurchase()) { lab.textContent = "Supplier's bill number"; inp.placeholder = "As printed on the supplier's bill"; }
+    else if (PROFORMA) { lab.textContent = 'Proforma number'; inp.placeholder = 'Leave blank for the next automatic number'; }
+    else { lab.textContent = 'Invoice number'; inp.placeholder = 'Leave blank for the next automatic number'; }
+  }
+
+  const SLAB = JSON.parse(document.getElementById('slab-data').textContent);
+  function rateFor(it, price) {
+    // returns [GST %, true when the price rule chose it]
+    const base = parseFloat(it.gst);
+    if (!SLAB.enabled) return [base, false];
+    if (SLAB.prefixes.length && !SLAB.prefixes.some(function (p) { return it.hsn.indexOf(p) === 0; })) return [base, false];
+    const perPiece = it.unit === 'DZN' ? price / 12 : price;
+    return [perPiece <= parseFloat(SLAB.limit) ? parseFloat(SLAB.low) : parseFloat(SLAB.high), true];
+  }
+  function gstLabel(it, price) {
+    const g = rateFor(it, price);
+    return 'HSN ' + it.hsn + ' \u00B7 GST ' + g[0] + '%' + (g[1] ? ' (auto)' : '');
+  }
+  function recalc() {
+    let total = 0, taxable = 0;
+    rows.querySelectorAll('.line').forEach(function (l) {
+      const it = ITEMS[l.querySelector('.item').value];
+      const q = parseFloat(l.querySelector('.qty').value) || 0;
+      const r = parseFloat(l.querySelector('.rate').value) || 0;
+      const d = parseFloat(l.querySelector('.disc').value) || 0;
+      let t = 0;
+      if (it) t = q * r * (1 - d / 100) * (1 + rateFor(it, r)[0] / 100);
+      l.querySelector('.hsn').textContent = it ? gstLabel(it, r) : '';
+      l.querySelector('.ltotal').textContent = t ? '\u2248 \u20B9' + t.toMoney() : '';
+      total += t;
+      taxable += it ? q * r * (1 - d / 100) : 0;
+    });
+    const bd = Math.min(parseFloat(form.elements['discount'].value) || 0, taxable);
+    if (taxable > 0 && bd > 0) total = total * (1 - bd / taxable);
+    total += parseFloat(form.elements['adjustment'].value) || 0;
+    document.getElementById('total').textContent = Math.round(total).toMoney();
+  }
+
+  function addRow(vals) {
+    const node = tpl.content.cloneNode(true);
+    const line = node.querySelector('.line');
+    rows.appendChild(node);
+    const sel = line.querySelector('.item');
+    const vsel = line.querySelector('.variant');
+    function fillVariants() {
+      const it = ITEMS[sel.value];
+      const list = (it && it.variants) || [];
+      vsel.innerHTML = '<option value="">Size / colour\u2026</option>';
+      list.forEach(function (v) {
+        const o = document.createElement('option');
+        o.value = v.id; o.textContent = v.label;
+        vsel.appendChild(o);
+      });
+      vsel.hidden = list.length === 0;
+    }
+    function showHsn() {
+      const it = ITEMS[sel.value];
+      line.querySelector('.hsn').textContent = it ? gstLabel(it, parseFloat(line.querySelector('.rate').value) || 0) : '';
+    }
+    sel.addEventListener('change', function () {
+      const it = ITEMS[sel.value];
+      if (it) { const rt = line.querySelector('.rate'); rt.value = priceOf(sel.value, it); rt.dataset.manual = ''; }
+      fillVariants(); showHsn(); recalc();
+    });
+    line.querySelector('.rate').addEventListener('input', function (e) { e.target.dataset.manual = '1'; });
+    line.addEventListener('input', recalc);
+    line.querySelector('.remove').addEventListener('click', function () { line.remove(); recalc(); });
+    if (vals) {
+      sel.value = vals.item;
+      fillVariants();
+      vsel.value = vals.variant || '';
+      line.querySelector('[name=desc]').value = vals.desc;
+      line.querySelector('.qty').value = vals.qty;
+      line.querySelector('.rate').value = vals.rate;
+      line.querySelector('.rate').dataset.manual = '1';
+      line.querySelector('.disc').value = vals.disc;
+      showHsn();
+    }
+    return line;
+  }
+
+  // ---- barcode scanning: a USB scanner types the code and presses Enter; a phone can use its camera
+  const scan = document.getElementById('scan');
+  const scanMsg = document.getElementById('scanmsg');
+  function addScanned(d) {
+    const it = ITEMS[d.item];
+    let line = null;
+    rows.querySelectorAll('.line').forEach(function (l) {
+      if (l.querySelector('.item').value === String(d.item) && l.querySelector('.variant').value === String(d.variant)) line = l;
+    });
+    if (line) {
+      const q = line.querySelector('.qty');
+      q.value = (parseFloat(q.value) || 0) + 1;
+    } else {
+      const only = rows.querySelectorAll('.line');
+      if (only.length === 1 && !only[0].querySelector('.item').value) only[0].remove();   // drop the empty first row
+      addRow({item: String(d.item), variant: String(d.variant), desc: '', qty: 1,
+              rate: priceOf(d.item, it), disc: 0});
+    }
+    recalc();
+    scanMsg.textContent = 'Added: ' + it.hsn + ' \u00B7 ' + d.label;
+  }
+  function lookup(code) {
+    code = (code || '').trim();
+    if (!code) return;
+    fetch("{% url 'barcode_lookup' %}?code=" + encodeURIComponent(code), {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.found) addScanned(d); else scanMsg.textContent = 'No size / colour has the barcode ' + code + '.';
+      })
+      .catch(function () { scanMsg.textContent = 'Could not look up the barcode. Check your connection.'; });
+  }
+  scan.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); lookup(scan.value); scan.value = ''; }
+  });
+  if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    const camBtn = document.getElementById('cam'), view = document.getElementById('camview');
+    camBtn.hidden = false;
+    let stream = null, timer = null, last = '';
+    function stop() { if (timer) clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); view.hidden = true; stream = null; camBtn.textContent = 'Scan with camera'; }
+    camBtn.addEventListener('click', function () {
+      if (stream) { stop(); return; }
+      navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}).then(function (s) {
+        stream = s; view.srcObject = s; view.hidden = false; view.play(); camBtn.textContent = 'Stop camera';
+        const det = new BarcodeDetector({formats: ['ean_13', 'ean_8', 'upc_a', 'code_128']});
+        timer = setInterval(function () {
+          det.detect(view).then(function (found) {
+            if (found.length && found[0].rawValue !== last) { last = found[0].rawValue; lookup(last); setTimeout(function () { last = ''; }, 1500); }
+          }).catch(function () {});
+        }, 400);
+      }).catch(function () { scanMsg.textContent = 'The camera could not be opened.'; });
+    });
+  }
+
+  // "Against original bill" drop-down for returns: the party's earlier bills
+  const refSel = document.getElementById('ref_number'), refDate = form.elements['ref_date'];
+  const REFS_URL = "{% url 'invoice_refs' %}";
+  let refBills = [], wantedRef = PRE.fields.ref_number || '';
+  function loadRefs() {
+    if (!/_RETURN$/.test(typeSel.value) || !partySel.value) {
+      refBills = []; fillRefs(); return;
+    }
+    fetch(REFS_URL + '?type=' + typeSel.value + '&party=' + partySel.value).then(function (r) { return r.json(); })
+      .then(function (d) { refBills = d.bills; fillRefs(); });
+  }
+  function fillRefs() {
+    const keep = wantedRef || refSel.value;
+    refSel.innerHTML = '<option value="">\u2014 none \u2014</option>';
+    refBills.forEach(function (b) {
+      const o = document.createElement('option'); o.value = b.number; o.textContent = b.label; refSel.appendChild(o);
+    });
+    if (keep && !refBills.some(function (b) { return b.number === keep; })) {
+      const o = document.createElement('option'); o.value = keep; o.textContent = keep; refSel.appendChild(o);
+    }
+    refSel.value = keep || '';
+    wantedRef = '';
+  }
+  refSel.addEventListener('change', function () {
+    const b = refBills.find(function (x) { return x.number === refSel.value; });
+    if (b) refDate.value = b.date;
+  });
+
+  typeSel.addEventListener('change', function () { toggleNum(); setPos(); loadRefs(); });
+  partySel.addEventListener('change', function () { setPos(); loadRefs(); });
+  document.getElementById('add').addEventListener('click', function () { addRow(); });
+
+  // restore what the user typed (after an error) or the ?type= from the link
+  Object.keys(PRE.fields).forEach(function (k) {
+    const el = form.elements[k];
+    if (el) el.value = PRE.fields[k];
+  });
+  if (PRE.itc_blocked && form.elements['itc_blocked']) form.elements['itc_blocked'].checked = true;
+  ['discount', 'adjustment'].forEach(function (n) { if (form.elements[n]) form.elements[n].addEventListener('input', recalc); });
+  toggleNum();
+  loadRefs();
+  if (!PRE.fields.place_of_supply) setPos();
+  if (PRE.rows.length) PRE.rows.forEach(addRow); else addRow();
+  recalc();
+})();
+</script>
+{% endblock %}

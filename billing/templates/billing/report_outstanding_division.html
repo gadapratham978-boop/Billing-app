@@ -1,0 +1,32 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Outstanding by division{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  {% for label, s, e in periods %}<a href="?from={{ s|date:'Y-m-d' }}&to={{ e|date:'Y-m-d' }}" style="margin-right:12px">{{ label }}</a>{% endfor %}
+</div>
+<div class="card sheet">
+  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px">
+    <div style="font:bold 24px 'Times New Roman',Times,serif">{{ company.name|upper }}</div>
+    <div style="font-weight:bold;margin-top:4px">OUTSTANDING BY DIVISION &nbsp;|&nbsp; bills dated {{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }}</div>
+  </div>
+  <div class="scroll"><table>
+    <tr><th>Division</th><th class="n">Bills</th><th class="n">Sales billed</th><th class="n">Received</th><th class="n">To collect</th><th class="n">Purchases billed</th><th class="n">Paid</th><th class="n">To pay</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.name }}</td><td class="n">{{ r.count }}</td><td class="n">{{ r.sales|inr }}</td><td class="n">{{ r.sales|sub:r.sales_out|inr }}</td><td class="n"><b>{{ r.sales_out|inr }}</b></td>
+      <td class="n">{{ r.purch|inr }}</td><td class="n">{{ r.purch|sub:r.purch_out|inr }}</td><td class="n"><b>{{ r.purch_out|inr }}</b></td></tr>
+    {% empty %}<tr><td colspan="8">No bills in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td><b>Total</b></td><td class="n"><b>{{ total.count }}</b></td><td class="n"><b>{{ total.sales|inr }}</b></td><td class="n"><b>{{ total.sales|sub:total.sales_out|inr }}</b></td><td class="n"><b>{{ total.sales_out|inr }}</b></td>
+      <td class="n"><b>{{ total.purch|inr }}</b></td><td class="n"><b>{{ total.purch|sub:total.purch_out|inr }}</b></td><td class="n"><b>{{ total.purch_out|inr }}</b></td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Amounts include GST. Only sale and purchase bills are counted; returns and advances not matched to a bill are not netted. Bills with no division are shown as &ldquo;No division&rdquo;.</p>
+</div>
+{% endblock %}

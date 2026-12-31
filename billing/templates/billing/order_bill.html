@@ -1,0 +1,22 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Create bill{% endblock %}
+{% block content %}
+<div class="actions"><a class="btn secondary" href="{% url 'order_detail' o.pk %}">&larr; {{ o.number }}</a></div>
+<h2>Create {% if is_purchase %}purchase bill{% else %}bill{% endif %} from {{ o.number }}</h2>
+<p style="color:var(--mute)">{{ o.party.name }}. Change the quantities to bill only part of the order now; the rest stays pending. The bill is saved as a <b>draft</b> for you to check and post.</p>
+<form method="post" class="card scroll">{% csrf_token %}
+  <table>
+    <tr><th>Item</th><th class="n">Ordered</th><th class="n">Already billed</th><th class="n">Pending</th><th class="n">Bill now</th></tr>
+    {% for p in prog %}
+    <tr><td>{{ p.line.item.name }}{% if p.line.description %}<br><small>{{ p.line.description }}</small>{% endif %}</td>
+      <td class="n">{{ p.line.qty|floatformat:"-3" }}</td><td class="n">{{ p.billed|floatformat:"-3" }}</td><td class="n">{{ p.remaining|floatformat:"-3" }}</td>
+      <td class="n"><input type="number" step="0.001" min="0" max="{{ p.remaining }}" name="qty_{{ p.line.id }}" value="{{ p.remaining|floatformat:'-3' }}" style="width:110px;text-align:right" {% if not p.remaining %}readonly{% endif %}></td></tr>
+    {% endfor %}
+  </table>
+  <div class="row" style="margin-top:12px">
+    <label>Bill date <input type="date" name="date" value="{{ today|date:'Y-m-d' }}" required></label>
+    {% if is_purchase %}<label>Supplier's bill number <input name="bill_no" maxlength="16" required></label>{% endif %}
+  </div>
+  <button class="btn">Create draft bill</button>
+</form>
+{% endblock %}

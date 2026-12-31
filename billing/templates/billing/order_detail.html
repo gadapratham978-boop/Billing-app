@@ -1,0 +1,64 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}{{ title }} {{ o.number }}{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'order_list' %}">&larr; All</a>
+  <span class="badge {% if state == 'Billed' %}POSTED{% elif state == 'Cancelled' %}CANCELLED{% endif %}" style="align-self:center">{{ state }}</span>
+  <button class="btn secondary" onclick="window.print()">Print / Save PDF</button>
+  {% if can_bill %}<a class="btn" href="{% url 'order_bill' o.pk %}">Create {% if is_purchase %}purchase bill{% else %}bill{% endif %}</a>{% endif %}
+  {% if can_challan %}<form method="post" action="{% url 'order_to_delivery_note' o.pk %}">{% csrf_token %}<button class="btn secondary">Make delivery note</button></form>{% endif %}
+  {% if o.doc_type == "DELIVERY_NOTE" %}<a class="btn secondary" href="?{% if not show_prices %}prices=1{% endif %}">{% if show_prices %}Hide prices{% else %}Show prices{% endif %}</a>{% endif %}
+  {% if o.status == "OPEN" and o.doc_type == "QUOTATION" %}
+    <form method="post" action="{% url 'order_to_sales_order' o.pk %}">{% csrf_token %}<button class="btn">Make sales order</button></form>{% endif %}
+  {% if o.status == "OPEN" %}
+    <form method="post" action="{% url 'order_close' o.pk %}" onsubmit="return confirm('Close this? Quantity not yet billed will be ignored.')">{% csrf_token %}<button class="btn secondary">Close</button></form>
+    <form method="post" action="{% url 'order_cancel' o.pk %}" onsubmit="return confirm('Cancel this document?')">{% csrf_token %}<button class="btn danger">Cancel</button></form>
+  {% endif %}
+</div>
+
+<div class="card sheet">
+  <div class="inv-head">
+    <div><h1>{{ company.name }}</h1>
+      <div>{{ company.address_line }}, {{ company.city }} - {{ company.pincode }}<br>GSTIN: <b>{{ company.gstin }}</b>{% if company.phone %} &middot; {{ company.phone }}{% endif %}</div></div>
+    <div class="right"><h2 style="margin:0">{{ title }}</h2>
+      {% if o.status == "CANCELLED" %}<span class="stamp">CANCELLED</span>{% endif %}
+      <div>No: <b>{{ o.number }}</b><br>Date: <b>{{ o.date|date:"d-m-Y" }}</b>{% if o.due_date %}<br>{% if o.doc_type == "QUOTATION" %}Valid until{% else %}By{% endif %}: <b>{{ o.due_date|date:"d-m-Y" }}</b>{% endif %}</div></div>
+  </div>
+  <div class="two">
+    <div><h4>{% if is_purchase %}Supplier{% else %}Customer{% endif %}</h4><b>{{ o.party.name }}</b><br>
+      {{ o.party.address_line }}{% if o.party.city %}, {{ o.party.city }}{% endif %}<br>
+      {% if o.party.gstin %}GSTIN: {{ o.party.gstin }}{% else %}Unregistered{% endif %}</div>
+    <div><h4>Details</h4>Place of supply: {{ o.place_of_supply }} - {{ pos_name }}
+      {% if o.vehicle_no %}<br>Vehicle: {{ o.vehicle_no }}{% endif %}{% if o.transport %}<br>Transport / LR: {{ o.transport }}{% endif %}
+      {% if o.reference %}<br>{% if is_purchase %}Our ref{% else %}Your ref{% endif %}: {{ o.reference }}{% endif %}
+      {% if o.parent %}<br>From {{ o.parent.get_doc_type_display|lower }} <a href="{% url 'order_detail' o.parent.pk %}">{{ o.parent.number }}</a>{% endif %}</div>
+  </div>
+  <div class="scroll"><table>
+    <tr><th>#</th><th>Description</th><th>HSN</th><th class="n">Qty</th>{% if show_prices %}<th class="n">Rate</th><th class="n">Disc%</th><th class="n">GST%</th><th class="n">Amount</th>{% endif %}
+      <th class="n no-print">Billed</th><th class="n no-print">Pending</th></tr>
+    {% for p in prog %}
+    <tr><td>{{ forloop.counter }}</td><td>{{ p.line.item.name }}{% if p.line.item.design_no %} ({{ p.line.item.design_no }}){% endif %}{% if p.line.description %}<br><small>{{ p.line.description }}</small>{% endif %}</td>
+      <td>{{ p.line.hsn_code }}</td><td class="n">{{ p.line.qty|floatformat:"-3" }} {{ p.line.unit }}</td>{% if show_prices %}<td class="n">{{ p.line.rate|inr }}</td>
+      <td class="n">{{ p.line.discount_pct|floatformat:"-2" }}</td><td class="n">{{ p.line.gst_rate|floatformat:"-2" }}</td><td class="n">{{ p.line.line_total|inr }}</td>{% endif %}
+      <td class="n no-print">{{ p.billed|floatformat:"-3" }}</td><td class="n no-print {% if p.remaining %}neg{% endif %}">{{ p.remaining|floatformat:"-3" }}</td></tr>
+    {% endfor %}
+    <tr class="grand"><td colspan="3"><b>Total quantity</b></td><td class="n"><b>{{ total_qty|floatformat:"-3" }}</b></td>{% if show_prices %}<td colspan="4"></td>{% endif %}<td class="no-print" colspan="2"></td></tr>
+  </table></div>
+  {% if show_prices %}<table class="totals" style="margin-top:10px">
+    <tr><td>Taxable value</td><td class="n">{{ o.taxable_value|inr }}</td></tr>
+    <tr><td>GST</td><td class="n">{{ o.tax_total|inr }}</td></tr>
+    <tr class="grand"><td>Total</td><td class="n">&#8377; {{ o.total|inr }}</td></tr>
+  </table>{% endif %}
+  {% if o.remarks %}<p><b>Terms / remarks:</b> {{ o.remarks }}</p>{% endif %}
+  <div style="display:flex;justify-content:space-between;margin-top:40px"><small>{% if o.doc_type == "DELIVERY_NOTE" %}Received by{% else %}Accepted by{% endif %}</small><small>For {{ company.name }}<br><br>Authorised signatory</small></div>
+  {% if o.doc_type == "DELIVERY_NOTE" %}<p class="no-print" style="color:var(--mute);font-size:.85rem">A delivery note does not move stock or the ledger. Make the bill from it when you invoice, and stock will move then. Prices are hidden on the printout by default; use &ldquo;Show prices&rdquo; if you want them. If you bill the delivery note, close the sales order or quotation it came from so it is not billed twice.</p>{% endif %}
+</div>
+
+{% if bills or children %}
+<div class="card no-print">
+  <h3 style="margin-top:0">Made from this</h3>
+  {% for b in bills %}<div>Bill <a href="{% url 'invoice_detail' b.pk %}">{{ b.number|default:"(draft)" }}</a> &middot; {{ b.get_status_display }} &middot; &#8377;{{ b.total|inr }}</div>{% endfor %}
+  {% for c in children %}<div>{{ c.get_doc_type_display }} <a href="{% url 'order_detail' c.pk %}">{{ c.number }}</a></div>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

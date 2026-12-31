@@ -1,0 +1,53 @@
+{% extends "billing/base.html" %}
+{% block title %}{% if account %}Edit ledger{% else %}New ledger{% endif %}{% endblock %}
+{% block content %}
+<h2>{% if account %}Edit ledger {{ account.name }}{% else %}New ledger{% endif %}</h2>
+{% if locked %}<div class="msg">This is a system, party or bank ledger. Only its opening balance can be changed here. Change the name on the party or bank screen.</div>{% endif %}
+<form method="post" class="card">{% csrf_token %}
+  <div class="row">
+    <label>Ledger name <input name="name" value="{{ form.name }}" required {% if locked %}readonly{% endif %}></label>
+    <label>Group
+      <select name="group" {% if locked %}disabled{% endif %}>
+        {% for v, l in groups %}<option value="{{ v }}" {% if form.group == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select></label>
+    <label>Code <small>(optional)</small> <input name="code" value="{{ form.code }}" {% if locked %}readonly{% endif %}></label>
+    {% if not locked %}<label>Under group (accounting tree)
+      <select name="tree_group" id="treeGroup">
+        <option value="" data-g="">(usual place)</option>
+        {% for name, g in tree_groups %}<option value="{{ name }}" data-g="{{ g }}" {% if form.tree_group == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select></label>{% endif %}
+  </div>
+  <div class="row">
+    <label>Opening balance (&#8377;) <input name="opening_balance" type="number" step="0.01" min="0" value="{{ form.opening_balance }}"></label>
+    <label>Opening side
+      <select name="opening_side">
+        <option value="DR" {% if form.opening_side != "CR" %}selected{% endif %}>Dr (debit)</option>
+        <option value="CR" {% if form.opening_side == "CR" %}selected{% endif %}>Cr (credit)</option>
+      </select></label>
+  </div>
+  <p style="color:var(--mute);font-size:.85rem">Assets and expenses normally have a Dr opening. Liabilities, capital and income have a Cr opening.</p>
+  <button class="btn">Save</button>
+  <a class="btn secondary" href="{% if back %}{{ back }}{% else %}{% url 'ledger_list' %}{% endif %}">Cancel</a>
+</form>
+{% if account and not locked and not has_entries %}
+<form method="post" action="{% url 'ledger_delete' account.pk %}{% if back %}?next={{ back|urlencode }}{% endif %}" onsubmit="return confirm('Delete this ledger?')" class="card">{% csrf_token %}
+  <button class="btn danger">Delete this ledger</button> <small style="color:var(--mute)">Possible because it has no entries.</small>
+</form>
+{% endif %}
+<script>
+(function () {
+  var g = document.querySelector('select[name=group]'), t = document.getElementById('treeGroup');
+  if (!g || !t) return;
+  function sync() {
+    var v = g.value, cur = t.value, ok = false;
+    Array.prototype.forEach.call(t.options, function (o) {
+      var show = !o.getAttribute('data-g') || o.getAttribute('data-g') === v;
+      o.hidden = !show; o.disabled = !show;
+      if (o.value === cur && show) ok = true;
+    });
+    if (!ok) t.value = '';
+  }
+  g.addEventListener('change', sync); sync();
+})();
+</script>
+{% endblock %}

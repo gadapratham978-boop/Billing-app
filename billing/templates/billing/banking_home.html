@@ -1,0 +1,32 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Banking{% endblock %}
+{% block content %}
+<h2>Cash &amp; banking</h2>
+<div class="actions">
+  <a class="btn" href="{% url 'contra_new' %}">Cash &harr; bank transfer</a>
+  <a class="btn secondary" href="{% url 'pdc_new' %}">+ Post-dated cheque</a>
+  <a class="btn secondary" href="{% url 'daybook' %}">Day book</a>
+  <a class="btn secondary" href="{% url 'bank_new' %}">+ Bank account</a>
+</div>
+
+<div class="grid">
+  <div class="card stat"><small>Cash in hand</small><b>&#8377; {{ cash_balance|drcr }}</b><br><a href="{% url 'cash_book' %}">Cash book</a></div>
+  {% for r in banks %}
+  <div class="card stat"><small>{{ r.bank.name }}{% if r.bank.is_default %} (default){% endif %}</small><b>&#8377; {{ r.balance|drcr }}</b><br>
+    <a href="{% url 'bank_book' r.bank.pk %}">Bank book</a> &middot; <a href="{% url 'bank_reconcile' r.bank.pk %}">Reconcile</a> &middot; <a href="{% url 'bank_edit' r.bank.pk %}">Edit details</a>{% admin_edit_url r.bank as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}</div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Post-dated cheques</h3>
+  <p style="margin-top:0">Received, waiting to be deposited: <b>&#8377; {{ pending_in|inr }}</b> &middot; Issued, waiting to be paid: <b>&#8377; {{ pending_out|inr }}</b></p>
+  <div class="scroll"><table>
+    <tr><th>Cheque date</th><th>Party</th><th>Cheque no.</th><th>Type</th><th class="n">Amount</th></tr>
+    {% for c in due %}
+    <tr><td {% if c.cheque_date <= today %}class="neg"{% endif %}>{{ c.cheque_date|date:"d-m-Y" }}</td><td><a href="{% url 'pdc_detail' c.pk %}">{{ c.party.name }}</a></td>
+      <td>{{ c.cheque_no }}</td><td>{{ c.get_direction_display }}</td><td class="n">{{ c.amount|inr }}</td></tr>
+    {% empty %}<tr><td colspan="5">No cheques due in the next 7 days.</td></tr>{% endfor %}
+  </table></div>
+  <p><a href="{% url 'pdc_list' %}">All cheques &rarr;</a></p>
+</div>
+{% endblock %}

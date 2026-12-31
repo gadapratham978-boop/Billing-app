@@ -1,0 +1,35 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Delete vouchers{% endblock %}
+{% block content %}
+<h2>Delete vouchers</h2>
+{% if ok %}
+<div class="card">
+  <h3 style="margin-top:0">These will be permanently deleted</h3>
+  <table>
+    <tr><th>Voucher</th><th>Date</th><th>Belongs to (deleted with it)</th></tr>
+    {% for p in ok %}
+    <tr><td>{{ p.voucher.number }}</td><td>{{ p.voucher.date|date:"d-m-Y" }}</td>
+      <td>{{ p.label }}{% if p.also %} <small style="color:var(--mute)">+ its reversing entry {% for v in p.also %}{{ v.number }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endif %}</td>
+      </tr>
+    {% endfor %}
+  </table>
+  <p style="color:var(--mute);font-size:.9rem">Deleting a payment makes the bills it settled unpaid again. Deleting the newest bills gives their numbers back, so numbering has no gap. This cannot be undone.</p>
+  <form method="post" action="{% url 'voucher_delete' %}">{% csrf_token %}
+    <input type="hidden" name="confirm" value="1">
+    <label>Reason for deleting (kept in the audit log) <input name="reason" required maxlength="300" placeholder="e.g. duplicate entry" style="max-width:420px"></label>
+    {% for p in ok %}<input type="hidden" name="ids" value="{{ p.voucher.pk }}">{% endfor %}
+    <button class="btn danger">Yes, delete {{ ok|length }} voucher{{ ok|length|pluralize }}</button>
+    <a class="btn secondary" href="{% url 'voucher_list' %}">No, go back</a>
+  </form>
+</div>
+{% endif %}
+{% if blocked %}
+<div class="card">
+  <h3 style="margin-top:0">Cannot be deleted</h3>
+  <table>
+    {% for p in blocked %}<tr><td>{{ p.voucher.number }}</td><td>{{ p.label }}</td><td class="neg">{{ p.problems|join:" " }}</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+{% if not ok %}<a class="btn secondary" href="{% url 'voucher_list' %}">&larr; Back</a>{% endif %}
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}GST returns{% endblock %}
+{% block content %}
+<h2>GST returns</h2>
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'gstr2b_list' %}">GSTR-2B reconciliation</a>
+  <a class="btn secondary" href="{% url 'gstin_check' %}">GSTIN checker</a>
+  <a class="btn secondary" href="{% url 'gst_pay' %}?month={{ month }}">GST payment</a>
+  <a class="btn secondary" href="{% url 'gst_year' %}">Yearly GST summary</a>
+</div>
+<form method="get" class="card row">
+  <label>Return month <input type="month" name="month" value="{{ month }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+
+<div class="card">
+  <h3 style="margin-top:0">GSTR-1 &middot; {{ label }}</h3>
+  <p style="color:var(--mute);margin-top:0">{{ company.name }} &middot; GSTIN {{ company.gstin }}</p>
+  <div class="actions">
+    <a class="btn" href="{% url 'gstr1_xlsx' %}?month={{ month }}">Download Excel</a>
+    <a class="btn secondary" href="{% url 'gstr1_json' %}?month={{ month }}">Download JSON</a>
+    <a class="btn secondary" href="{% url 'gstr3b' %}?month={{ month }}">GSTR-3B working sheet &rarr;</a>
+  </div>
+  {% for w in d.warnings %}<div class="msg warning">{{ w }}</div>{% endfor %}
+  <div class="scroll"><table>
+    <tr><th>Table</th><th>What</th><th class="n">Rows</th><th class="n">Taxable</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th></tr>
+    {% for s in summary %}<tr><td>{{ s.no }}</td><td>{{ s.title }}</td><td class="n">{{ s.rows }}</td><td class="n">{{ s.taxable|inr }}</td><td class="n">{{ s.igst|inr }}</td><td class="n">{{ s.cgst|inr }}</td><td class="n">{{ s.sgst|inr }}</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="3">Net outward (credit notes subtracted)</td><td class="n">{{ d.totals.taxable|inr }}</td><td class="n">{{ d.totals.igst|inr }}</td><td class="n">{{ d.totals.cgst|inr }}</td><td class="n">{{ d.totals.sgst|inr }}</td></tr>
+  </table></div>
+  <p style="margin-bottom:0">Table 8 nil-rated: {% for n in d.nil %}{{ n.nature }} &#8377;{{ n.nil|inr }}{% if not forloop.last %}; {% endif %}{% empty %}none{% endfor %}.
+    HSN summary: {{ d.hsn_b2b|length }} line(s) B2B, {{ d.hsn_b2c|length }} line(s) B2C.</p>
+</div>
+
+<div class="card scroll">
+  <h3 style="margin-top:0">Table 13 &middot; Documents issued</h3>
+  <table>
+    <tr><th>Nature</th><th>From</th><th>To</th><th class="n">Total</th><th class="n">Cancelled</th></tr>
+    {% for r in d.docs %}<tr><td>{{ r.nature }}</td><td>{{ r.from }}</td><td>{{ r.to }}</td><td class="n">{{ r.total }}</td><td class="n">{{ r.cancelled }}</td></tr>
+    {% empty %}<tr><td colspan="5">No sale bills this month.</td></tr>{% endfor %}
+  </table>
+</div>
+
+<div class="card" style="color:var(--mute);font-size:.9rem">
+  <b>How to use this.</b> Give the Excel file to your CA, or check the JSON in the GST offline tool before uploading it to the portal. The Excel uses the offline tool's column layout, which GSTN has changed before, so the CA may need to adjust a column.
+  Bills are grouped the way GSTR-1 asks: registered buyers (4), inter-state unregistered above &#8377;1 lakh (5), other unregistered (7, rate and state wise), credit notes (9B) and HSN summary (12). Exports and zero-rated supplies, advances (11) and amendments are not covered.
+  Draft and cancelled bills are left out.
+</div>
+{% endblock %}

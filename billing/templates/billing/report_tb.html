@@ -1,0 +1,47 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Trial Balance{% endblock %}
+{% block content %}
+<style>
+.tb{border-collapse:collapse;width:100%;max-width:820px}
+.tb th,.tb td{border:1px solid #333!important;padding:2px 6px!important;font-size:12px;white-space:nowrap}
+.tb th{text-align:center;background:#fff!important}
+.tb td.acc{white-space:normal}
+.tb .n{text-align:right}
+.tb tr.total td{font-weight:400}
+.tb tr.last td{font-weight:700}
+.tbhead{font-weight:700;line-height:1.35;margin-bottom:4px}
+.tbfoot{display:none}
+@media print{
+  @page{size:A4;margin:10mm 10mm 14mm 10mm;@bottom-left{content:"{{ today|date:'d-m-Y' }}";font-size:11px}@bottom-right{content:"Page No: " counter(page);font-size:11px}}
+  .tb{max-width:none}
+  .tb thead{display:table-header-group}
+  .tb tr{page-break-inside:avoid}
+}
+</style>
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+  <a class="btn secondary" href="{% url 'report_obc' %}?on={{ as_on|date:'Y-m-d' }}">Opening Balance Control details</a>
+</div>
+<form method="get" class="card row no-print">
+  <label>As on <input type="date" name="on" value="{{ as_on|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="card sheet scroll">
+  <div class="tbhead">{{ company.name }}{% if company.phone %}<br>Ph : {{ company.phone }}{% endif %}<br>Trial Balance - as at {{ as_on|date:"d-m-y" }}</div>
+  <table class="tb">
+    <thead><tr><th>Account</th><th>Balance</th><th>Debit</th><th>Credit</th></tr></thead>
+    <tbody>
+    {% for x in r.rows %}
+    <tr class="{{ x.kind }}{% if forloop.last %} last{% endif %}">
+      <td class="acc" style="padding-left:{{ x.level|mul:14 }}px!important">{{ x.name }}</td>
+      <td class="n">{% if x.kind != "head" and x.bal %}{{ x.bal|drcr }}{% endif %}</td>
+      <td class="n">{% if x.kind != "head" and x.dr %}{{ x.dr|inr }}{% endif %}</td>
+      <td class="n">{% if x.kind != "head" and x.cr %}{{ x.cr|inr }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if r.total_dr != r.total_cr %}<div class="msg error">Debit and credit totals differ. Please send this screen to your developer.</div>{% endif %}
+</div>
+{% endblock %}

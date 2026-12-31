@@ -1,0 +1,27 @@
+{% extends "billing/base.html" %}
+{% block title %}Add company{% endblock %}
+{% block content %}
+<h2>Add a company</h2>
+<p style="color:var(--mute)">Each company has its own GSTIN, parties, items, bills, ledgers, invoice numbers and reports, kept completely separate from the others.</p>
+<form method="post" class="card">{% csrf_token %}
+  <label>Company name <input name="name" value="{{ form.name }}" required></label>
+  <div class="row">
+    <label>GSTIN <input name="gstin" maxlength="15" value="{{ form.gstin }}" required placeholder="36ABCDE1234F1Z5"></label>
+    <label>State
+      <select name="state_code" required>
+        <option value="">Select state&hellip;</option>
+        {% for code, name in states %}<option value="{{ code }}" {% if code == form.state_code %}selected{% endif %}>{{ code }} - {{ name }}</option>{% endfor %}
+      </select></label>
+  </div>
+  <label>Address <input name="address_line" value="{{ form.address_line }}" required></label>
+  <div class="row">
+    <label>City <input name="city" value="{{ form.city }}" required></label>
+    <label>Pincode <input name="pincode" maxlength="6" value="{{ form.pincode }}" required></label>
+  </div>
+  <div class="row">
+    <label>Phone <input name="phone" value="{{ form.phone }}"></label>
+    <label>Email <input type="email" name="email" value="{{ form.email }}"></label>
+  </div>
+  <button class="btn">Create company</button>
+</form>
+{% endblock %}

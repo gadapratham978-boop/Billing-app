@@ -1,0 +1,32 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'banking_home' %}">&larr; Banking</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+  {% if bank %}<a class="btn secondary" href="{% url 'bank_reconcile' bank.pk %}">Reconcile</a>{% endif %}
+</div>
+<form method="get" class="card row no-print">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  {% for lbl, s, e in periods %}<a href="?from={{ s|date:'Y-m-d' }}&to={{ e|date:'Y-m-d' }}" style="margin-right:12px">{{ lbl }}</a>{% endfor %}
+</div>
+<div class="card sheet">
+  <div class="inv-head"><div><h1>{{ company.name }}</h1><div>{{ title }}</div></div><div class="right">{{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }}</div></div>
+  <div class="scroll"><table>
+    <tr><th>Date</th><th>Voucher</th><th>Particulars</th><th class="n">Receipts</th><th class="n">Payments</th><th class="n">Balance</th>{% if bank %}<th>Cleared</th>{% endif %}{% if not bank %}<th class="no-print">Send</th>{% endif %}</tr>
+    <tr><td colspan="5"><b>Opening balance</b></td><td class="n"><b>{{ opening_txt }}</b></td>{% if bank %}<td></td>{% else %}<td class="no-print"></td>{% endif %}</tr>
+    {% for r in s.rows %}
+    <tr><td>{{ r.date|date:"d-m-Y" }}</td><td>{{ r.voucher }}</td>
+      <td>{{ r.particulars }}{% if r.narration %}<br><small style="color:var(--mute)">{{ r.narration }}</small>{% endif %}</td>
+      <td class="n">{% if r.receipt %}{{ r.receipt|inr }}{% endif %}</td><td class="n">{% if r.payment %}{{ r.payment|inr }}{% endif %}</td>
+      <td class="n">{{ r.bal_txt }}</td>{% if bank %}<td>{% if r.cleared_on %}{{ r.cleared_on|date:"d-m-Y" }}{% else %}<small style="color:var(--mute)">pending</small>{% endif %}</td>{% else %}<td class="no-print">{% if r.msg and r.msg.wa %}{% include "billing/_send_now.html" with kind="entry" party_id=r.party.pk line_id=r.line_id %}<a href="{{ r.msg.wa }}" target="_blank" rel="noopener">WhatsApp</a> &middot; <a href="{{ r.msg.sms }}">SMS</a>{% elif r.party %}<small style="color:var(--mute)">no phone</small>{% endif %}</td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="8">No entries in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="3">Total</td><td class="n">{{ s.total_receipts|inr }}</td><td class="n">{{ s.total_payments|inr }}</td><td class="n">{{ closing_txt }}</td>{% if bank %}<td></td>{% else %}<td class="no-print"></td>{% endif %}</tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Dr = money in hand. A credit balance on a bank means an overdraft.</p>
+</div>
+{% endblock %}

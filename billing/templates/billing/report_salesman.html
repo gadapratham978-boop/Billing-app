@@ -1,0 +1,30 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Salesman report{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<form method="get" class="card row no-print">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  {% for label, s, e in periods %}<a href="?from={{ s|date:'Y-m-d' }}&to={{ e|date:'Y-m-d' }}" style="margin-right:12px">{{ label }}</a>{% endfor %}
+</div>
+<div class="card sheet">
+  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px">
+    <div style="font:bold 24px 'Times New Roman',Times,serif">{{ company.name|upper }}</div>
+    <div style="font-weight:bold;margin-top:4px">SALESMAN REPORT &nbsp;|&nbsp; {{ start|date:"d-m-Y" }} to {{ end|date:"d-m-Y" }}</div>
+  </div>
+  <div class="scroll"><table>
+    <tr><th>Salesman</th><th class="n">Bills</th><th class="n">Sales (excl. GST)</th><th class="n">Sales (incl. GST)</th><th class="n">Still to collect</th><th class="n">Commission %</th><th class="n">Commission</th></tr>
+    {% for r in rows %}
+    <tr><td>{% if r.id %}<a href="{% url 'invoice_list' %}?salesman={{ r.id }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td><td class="n">{{ r.count }}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.sales|inr }}</td><td class="n"><b>{{ r.out|inr }}</b></td><td class="n">{{ r.pct }}</td><td class="n">{{ r.commission|inr }}</td></tr>
+    {% empty %}<tr><td colspan="7">No sale bills in this period.</td></tr>{% endfor %}
+    <tr class="grand"><td><b>Total</b></td><td class="n"><b>{{ total.count }}</b></td><td class="n"><b>{{ total.taxable|inr }}</b></td><td class="n"><b>{{ total.sales|inr }}</b></td><td class="n"><b>{{ total.out|inr }}</b></td><td></td><td class="n"><b>{{ total.commission|inr }}</b></td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Sales are after sale returns. Commission = commission % &times; sales without GST. &ldquo;Still to collect&rdquo; is the unpaid part of each sale bill.</p>
+</div>
+{% endblock %}

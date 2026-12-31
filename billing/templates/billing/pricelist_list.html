@@ -1,0 +1,19 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Price lists{% endblock %}
+{% block content %}
+<h2>Price lists</h2>
+<p style="color:var(--mute);margin-top:0">Make a list (for example Wholesale or Dealer), fill in its rates, then pick it on the party. Sale bills to that party fill in these rates automatically; items missing from the list use the normal sale price, and you can still change any rate on the bill.</p>
+<form method="post" class="card row">{% csrf_token %}
+  <label style="flex:2">New price list name <input name="name" maxlength="100" required></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Add price list</button>
+</form>
+<div class="card scroll"><table>
+  <tr><th>Price list</th><th class="n">Items with a rate</th><th class="n">Parties using it</th><th></th></tr>
+  {% for r in rows %}
+  <tr {% if not r.is_active %}style="color:var(--mute)"{% endif %}><td><a href="{% url 'pricelist_edit' r.pk %}">{{ r.name }}</a>{% if not r.is_active %} (hidden){% endif %}</td><td class="n">{{ r.n_items }}</td><td class="n">{{ r.n_parties }}</td>
+    <td><a href="{% url 'pricelist_edit' r.pk %}">Edit rates</a>{% admin_edit_url r as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}
+      <form method="post" action="{% url 'pricelist_toggle' r.pk %}" style="display:inline">{% csrf_token %}<button class="btn secondary">{% if r.is_active %}Hide{% else %}Show{% endif %}</button></form></td></tr>
+  {% empty %}<tr><td colspan="4">No price lists yet.</td></tr>{% endfor %}
+  <tr class="grand"><td><b>Total</b></td><td class="n"><b>{{ total_items }}</b></td><td class="n"><b>{{ total_parties }}</b></td><td></td></tr>
+</table></div>
+{% endblock %}

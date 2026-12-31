@@ -1,0 +1,111 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block content %}
+<h2>{{ company.name|default:"Welcome" }}</h2>
+{% if not company %}<div class="msg error">Add your company details first: Admin &rarr; Company.</div>{% endif %}
+<div class="actions">
+  {% if request.role != 'VIEWER' %}
+  {% if 'bills' in request.perms %}<a class="btn" href="{% url 'invoice_new' %}">+ New sale bill</a>
+  <a class="btn secondary" href="{% url 'invoice_new' %}?type=PURCHASE">+ Purchase bill</a>{% endif %}
+  {% if 'payments' in request.perms %}<a class="btn secondary" href="{% url 'payment_new' %}">+ Payment</a>{% endif %}
+  {% if 'expenses' in request.perms %}<a class="btn secondary" href="{% url 'expense_new' %}">+ Expense</a>{% endif %}
+  {% endif %}
+</div>
+<div class="grid">
+  <div class="card stat"><small>To receive from customers</small><b class="pos">&#8377; {{ receivable|inr }}</b></div>
+  {% if 'expenses' in request.perms %}<div class="card stat"><small>To pay to suppliers</small><b class="neg">&#8377; {{ payable|inr }}</b></div>{% endif %}
+  <div class="card stat"><small>Sales this month ({{ month_count }} bills)</small><b>&#8377; {{ month_sales|inr }}</b></div>
+  {% if 'expenses' in request.perms %}<div class="card stat"><small>Expenses this month</small><b>&#8377; {{ month_expenses|inr }}</b></div>{% endif %}
+  <a class="card stat" href="{% url 'order_list' %}?type=SALES_ORDER&status=OPEN" style="color:inherit"><small>Open sales orders</small><b>{{ open_sales_orders }}</b></a>
+  <a class="card stat" href="{% url 'order_list' %}?type=PURCHASE_ORDER&status=OPEN" style="color:inherit"><small>Open purchase orders</small><b>{{ open_purchase_orders }}</b></a>
+  {% if 'banking' in request.perms %}<a class="card stat" href="{% url 'pdc_list' %}" style="color:inherit"><small>Cheques due in 7 days</small><b class="{% if cheques_due %}neg{% endif %}">{{ cheques_due }}</b></a>{% endif %}
+</div>
+<div class="card">
+  <h3 style="margin-top:0">Year-wise sales and purchases <small style="color:var(--mute);font-weight:normal">(April to March, after returns, incl. GST)</small></h3>
+  <form method="get" class="no-print" id="fyform">
+    <details style="display:inline-block;position:relative;margin-bottom:10px">
+      <summary class="btn secondary" style="display:inline-block;cursor:pointer">Choose year(s) &#9662;</summary>
+      <div class="card" style="position:absolute;z-index:5;min-width:210px;margin-top:4px">
+        {% for o in year_options %}<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" name="fy" value="{{ o.start }}" style="width:auto" {% if o.on %}checked{% endif %}> {{ o.label }}{% if o.current %} <small style="color:var(--mute)">(current)</small>{% endif %}</label>{% endfor %}
+        <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" name="fy" value="all" style="width:auto"> All years</label>
+        <button class="btn" style="margin-top:6px">Show</button>
+      </div>
+    </details>
+    <span style="color:var(--mute);font-size:.85rem">Tick one year, or two or more to compare.</span>
+  </form>
+  <div class="scroll"><table>
+    <tr><th>Financial year</th><th class="n">Sales</th><th class="n">Purchases</th></tr>
+    {% for y in year_rows %}<tr><td>{{ y.label }}</td><td class="n">{{ y.sales|inr }}</td><td class="n">{{ y.purchases|inr }}</td></tr>
+    {% empty %}<tr><td colspan="3">No posted bills yet.</td></tr>{% endfor %}
+    {% if year_rows|length > 1 %}<tr><td><b>Total</b></td><td class="n"><b>{{ year_total.sales|inr }}</b></td><td class="n"><b>{{ year_total.purchases|inr }}</b></td></tr>{% endif %}
+  </table></div>
+</div>
+{% if 'stock_view' in request.perms %}<div class="card">
+  <h3 style="margin-top:0">Stock in hand <small style="color:var(--mute);font-weight:normal">(as on today, <a href="{% url 'stock_list' %}">Stock list</a>)</small></h3>
+  <div class="scroll"><table>
+    <tr><th>Particulars</th><th class="n">Quantity</th><th class="n">Value (at cost)</th></tr>
+    <tr class="grand"><td><b>Stock in hand</b></td><td class="n"><b>{% if stock.qty is not None %}{{ stock.qty|floatformat:"-3" }}{% endif %}</b></td><td class="n"><b>{{ stock.value|inr }}</b></td></tr>
+  </table></div>
+  <small style="color:var(--mute)">The value is the closing stock you typed in on the <a href="{% url 'stock_value' %}">Stock value</a> page; quantity is for reference.</small>
+</div>{% endif %}
+{% if 'banking' in request.perms %}<div class="card">
+  <h3 style="margin-top:0">Cash in hand and bank balance <small style="color:var(--mute);font-weight:normal">(as on today, <a href="{% url 'banking_home' %}">Banking</a>)</small></h3>
+  <div class="scroll"><table>
+    <tr><th>Account</th><th class="n">Balance</th></tr>
+    {% for m in money %}<tr><td>{% if m.key == "cash" %}<a href="{% url 'cash_book' %}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</td><td class="n {% if m.balance < 0 %}neg{% endif %}">{{ m.balance|inr }}</td></tr>{% endfor %}
+    <tr class="grand"><td><b>Total cash + bank</b></td><td class="n"><b>{{ money_total|inr }}</b></td></tr>
+  </table></div>
+</div>{% endif %}
+<div class="card">
+  <h3 style="margin-top:0">Month-wise sales and purchases <small style="color:var(--mute);font-weight:normal">({{ chart_year }}, after returns, incl. GST)</small></h3>
+  <div class="no-print" style="display:flex;align-items:flex-end;gap:6px;height:150px;border-bottom:1px solid var(--line,#999);margin-bottom:6px">
+    {% for m in months %}<div style="flex:1;text-align:center;font-size:.7rem;color:var(--mute)">
+      <div style="display:flex;align-items:flex-end;justify-content:center;gap:2px;height:120px">
+        <div title="Sales {{ m.sales|inr }}" style="width:40%;background:#2563eb;height:{{ m.s_pct }}%;min-height:1px"></div>
+        <div title="Purchases {{ m.purch|inr }}" style="width:40%;background:#f59e0b;height:{{ m.p_pct }}%;min-height:1px"></div>
+      </div>{{ m.label }}</div>{% endfor %}
+  </div>
+  <small style="color:var(--mute)"><span style="color:#2563eb">&#9632;</span> Sales &nbsp; <span style="color:#f59e0b">&#9632;</span> Purchases</small>
+  <details style="margin-top:8px"><summary class="btn secondary" style="display:inline-block;cursor:pointer">Show month-wise figures &#9662;</summary>
+  <div class="scroll" style="margin-top:8px"><table>
+    <tr><th>Month</th><th class="n">Sales</th><th class="n">Purchases</th></tr>
+    {% for m in months %}<tr><td>{{ m.label }}</td><td class="n">{{ m.sales|inr }}</td><td class="n">{{ m.purch|inr }}</td></tr>{% endfor %}
+    <tr class="grand"><td><b>Total</b></td><td class="n"><b>{{ month_total.sales|inr }}</b></td><td class="n"><b>{{ month_total.purch|inr }}</b></td></tr>
+  </table></div>
+  </details>
+</div>
+<div class="grid">
+  <div class="card"><h3 style="margin-top:0">Top customers <small style="color:var(--mute);font-weight:normal">({{ chart_year }})</small></h3>
+    <div class="scroll"><table>
+      <tr><th>Customer</th><th class="n">Sales</th></tr>
+      {% for c in top_customers %}<tr><td>{{ c.name }}</td><td class="n">{{ c.amount|inr }}</td></tr>{% empty %}<tr><td colspan="2">No sales yet.</td></tr>{% endfor %}
+      <tr class="grand"><td><b>Total</b></td><td class="n"><b>{{ top_customers_total|inr }}</b></td></tr>
+    </table></div></div>
+  <div class="card"><h3 style="margin-top:0">Top items <small style="color:var(--mute);font-weight:normal">({{ chart_year }})</small></h3>
+    <div class="scroll"><table>
+      <tr><th>Item</th><th class="n">Qty</th><th class="n">Sales (excl. GST)</th></tr>
+      {% for i in top_items %}<tr><td>{{ i.name }}</td><td class="n">{{ i.qty|floatformat:"-3" }}</td><td class="n">{{ i.amount|inr }}</td></tr>{% empty %}<tr><td colspan="3">No sales yet.</td></tr>{% endfor %}
+      <tr class="grand"><td colspan="2"><b>Total</b></td><td class="n"><b>{{ top_items_total|inr }}</b></td></tr>
+    </table></div></div>
+</div>
+{% if 'gst' in request.perms %}<div class="card">
+  <h3 style="margin-top:0">GST position <small style="color:var(--mute);font-weight:normal">(<a href="{% url 'gst_home' %}">GST returns</a>)</small></h3>
+  <div class="scroll"><table>
+    <tr><th></th><th class="n">This month</th><th class="n">Up to today</th></tr>
+    <tr><td>Output GST (collected on sales)</td><td class="n">{{ gst.out_month|inr }}</td><td class="n">{{ gst.owed|inr }}</td></tr>
+    <tr><td>Input GST (paid on purchases and expenses)</td><td class="n">{{ gst.in_month|inr }}</td><td class="n">{{ gst.credit|inr }}</td></tr>
+    <tr class="grand"><td><b>Net GST payable</b></td><td class="n"><b>{{ gst.net_month|inr }}</b></td><td class="n"><b>{{ gst.payable|inr }}</b></td></tr>
+  </table></div>
+  <small style="color:var(--mute)">&ldquo;Up to today&rdquo; is what is still unpaid after setting off input credit; a payment you record on the GST payments page reduces it.</small>
+</div>{% endif %}
+<div class="card">
+  <h3 style="margin-top:0">Recent bills</h3>
+  <div class="scroll"><table>
+    <tr><th>No.</th><th>Date</th><th>Party</th><th class="n">Total</th><th>Status</th></tr>
+    {% for i in recent %}
+    <tr><td><a href="{% url 'invoice_detail' i.pk %}">{{ i.number|default:"DRAFT" }}</a></td>
+        <td>{{ i.date|date:"d-m-Y" }}</td><td>{{ i.party.name }}</td>
+        <td class="n">{{ i.total|inr }}</td><td><span class="badge {{ i.status }}">{{ i.get_status_display }}</span></td></tr>
+    {% empty %}<tr><td colspan="5">No bills yet.</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "billing/base.html" %}
+{% block title %}Upload bill{% endblock %}
+{% block content %}
+<h2>Upload bill / document</h2>
+{% if invoice %}<div class="msg success">Attaching to bill <b>{{ invoice.number|default:"draft" }}</b> &middot; {{ invoice.party.name }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <label>Photo or file (PDF, JPG, PNG &mdash; up to 15 MB each)
+    <input type="file" name="files" accept="image/*,application/pdf" multiple required></label>
+  <p style="color:var(--mute);font-size:.85rem;margin-top:-4px">On a phone this lets you take a photo or pick from the gallery. You can select several pages at once.</p>
+  <label>Kind of document
+    <select name="kind" required>
+      {% for v,l in kinds %}<option value="{{ v }}" {% if v == initial.kind %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></label>
+  <label>Party (optional)
+    <select name="party">
+      <option value="">&mdash;</option>
+      {% for p in parties %}<option value="{{ p.id }}" {% if p.id|stringformat:"s" == initial.party %}selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select></label>
+  <div class="row">
+    <label>Document date <input type="date" name="doc_date" value="{{ initial.doc_date }}"></label>
+    <label>Title (optional) <input name="title" value="{{ initial.title }}" placeholder="e.g. Sharma Textiles bill 4521"></label>
+  </div>
+  <label>Notes <input name="notes" value="{{ initial.notes }}"></label>
+  <button class="btn">Save</button>
+</form>
+{% endblock %}

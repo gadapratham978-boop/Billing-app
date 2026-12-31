@@ -1,0 +1,42 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Balance Sheet{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+  <a class="btn secondary" href="{% url 'stock_value' %}">Stock value</a>
+</div>
+<form method="get" class="card row no-print">
+  <label>As on <input type="date" name="on" value="{{ as_on|date:'Y-m-d' }}"></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+<div class="no-print" style="margin-bottom:10px">
+  <a href="?on={{ today|date:'Y-m-d' }}" style="margin-right:12px">Today</a>
+  <a href="?on={{ last_fy_end|date:'Y-m-d' }}" style="margin-right:12px">Last year end</a>
+  {% if detail %}<a href="?on={{ as_on|date:'Y-m-d' }}">Hide party-wise</a>{% else %}<a href="?on={{ as_on|date:'Y-m-d' }}&detail=1">Show party-wise (customers and suppliers)</a>{% endif %}
+</div>
+
+{% if not r.has_stock %}
+<div class="msg error no-print"><b>No stock value entered.</b> Stock will show as zero, so assets and profit are understated if goods are unsold. <a href="{% url 'stock_value' %}">Enter the stock value</a>.</div>
+{% endif %}
+{% if r.difference != 0 %}
+<div class="msg error"><b>The sheet does not tally</b> (difference &#8377;{{ r.difference|inr }}). Please send this screen to your developer.</div>
+{% endif %}
+
+<div class="card sheet">
+  <div class="inv-head">
+    <div><h1>{{ company.name }}</h1><div>Balance Sheet</div></div>
+    <div class="right">As on {{ as_on|date:"d-m-Y" }}</div>
+  </div>
+
+  <div class="scroll"><table>
+    <tr><th>Liabilities &amp; capital</th><th class="n">Amount</th><th>Assets</th><th class="n">Amount</th></tr>
+    {% for l, rt in rows %}
+    <tr><td {% if l.2 %}style="font-weight:700"{% endif %}>{{ l.0 }}</td><td class="n" {% if l.2 %}style="font-weight:700"{% endif %}>{% if l.1 is not None %}{{ l.1|inr }}{% endif %}</td>
+        <td {% if rt.2 %}style="font-weight:700"{% endif %}>{{ rt.0 }}</td><td class="n" {% if rt.2 %}style="font-weight:700"{% endif %}>{% if rt.1 is not None %}{{ rt.1|inr }}{% endif %}</td></tr>
+    {% endfor %}
+    <tr class="grand"><td>Total</td><td class="n">{{ r.total_liabilities|inr }}</td><td>Total</td><td class="n">{{ r.total_assets|inr }}</td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">Customers who have paid in advance are shown under creditors, and suppliers who have been overpaid under debtors. Input GST is an asset and output GST a liability; the net of the two is what is payable to the government.</p>
+</div>
+{% endblock %}

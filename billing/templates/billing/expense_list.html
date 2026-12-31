@@ -1,0 +1,41 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Expenses{% endblock %}
+{% block content %}
+<h2>Expenses</h2>
+<div class="actions"><a class="btn" href="{% url 'expense_new' %}">+ New expense</a></div>
+<form method="get" class="card row">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <label>Head
+    <select name="head"><option value="">All heads</option>
+      {% for h in heads %}<option value="{{ h.id }}" {% if h.id|stringformat:"s" == head_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+    </select></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+
+<div class="card">
+  <h3 style="margin-top:0">Total: &#8377; {{ total|inr }}</h3>
+  <p style="margin-top:0;color:var(--mute)">Input GST claimed on these expenses: &#8377; {{ credit_total|inr }}</p>
+  <div class="scroll"><table>
+    <tr><th>Head</th><th class="n">Amount</th></tr>
+    {% for r in by_head %}<tr><td>{{ r.head__name }}</td><td class="n">{{ r.total|inr }}</td></tr>
+    {% empty %}<tr><td colspan="2">No expenses in this period.</td></tr>{% endfor %}
+  </table></div>
+  <p class="no-print"><a href="?from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&head={{ head_id }}&format=csv">Download as Excel (CSV)</a></p>
+</div>
+
+<div class="card scroll"><table>
+  <tr><th>Date</th><th>Head</th><th>Paid to / narration</th><th>Mode</th><th class="n">Amount</th><th class="n">GST</th><th></th></tr>
+  {% for e in expenses %}
+  <tr {% if e.cancelled_at %}style="opacity:.5;text-decoration:line-through"{% endif %}>
+    <td>{{ e.date|date:"d-m-Y" }}</td><td>{{ e.head.name }}</td>
+    <td>{{ e.payee|default:e.party.name }}{% if e.narration %}<br><small style="color:var(--mute)">{{ e.narration }}</small>{% endif %}
+      {% for a in e.attachments.all %}<br><a href="{% url 'document_file' a.pk %}" target="_blank">Receipt</a>{% endfor %}</td>
+    <td>{{ e.get_mode_display }}</td><td class="n">{{ e.amount|inr }}</td>
+    <td class="n">{% if e.gst_total %}{{ e.gst_total|inr }}<br><small style="color:var(--mute)">{% if e.itc_eligible %}credit claimed{% else %}no credit{% endif %}</small>{% else %}&mdash;{% endif %}</td>
+    <td>{% if not e.cancelled_at %}<form method="post" action="{% url 'expense_cancel' e.pk %}" onsubmit="return askReason(this,'Cancel this expense?')">{% csrf_token %}<button class="link">Cancel</button></form>{% else %}<small>Cancelled</small>{% endif %}{% admin_edit_url e as au %}{% if au %} &middot; <a href="{{ au }}">Admin</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  <tr class="grand"><td colspan="4">Total (cancelled left out)</td><td class="n">{{ total|inr }}</td><td class="n">{{ grand_gst|inr }}</td><td></td></tr>
+</table></div>
+{% endblock %}

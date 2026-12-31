@@ -1,0 +1,23 @@
+{% extends "billing/base.html" %}
+{% block title %}{% if edit %}Edit bank account{% else %}Add bank account{% endif %}{% endblock %}
+{% block content %}
+<h2>{% if edit %}Edit bank details{% else %}Add a bank account{% endif %}</h2>
+<form method="post" class="card">{% csrf_token %}
+  <label>Name <input name="name" value="{{ form.name }}" required placeholder="e.g. HDFC Current A/c"></label>
+  <div class="row">
+    <label>Bank <input name="bank_name" value="{{ form.bank_name }}"></label>
+    <label>Account number <input name="account_no" value="{{ form.account_no }}"></label>
+    <label>IFSC <input name="ifsc" maxlength="11" value="{{ form.ifsc }}"></label>
+    <label>Branch <input name="branch" value="{{ form.branch }}"></label>
+  </div>
+  <div class="row">
+    <label>Opening balance (&#8377;) <small>the balance on the day your books start</small> <input type="number" step="0.01" min="0" name="opening_balance" value="{{ form.opening_balance }}"></label>
+    <label>Opening side
+      <select name="opening_side">
+        <option value="DR" {% if form.opening_side != "CR" %}selected{% endif %}>Money in the bank (DR)</option>
+        <option value="CR" {% if form.opening_side == "CR" %}selected{% endif %}>Overdraft (CR)</option>
+      </select></label>
+  </div>
+  <button class="btn">{% if edit %}Save{% else %}Add bank account{% endif %}</button>
+</form>
+{% endblock %}

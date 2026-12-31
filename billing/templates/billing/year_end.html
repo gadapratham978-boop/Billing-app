@@ -1,0 +1,24 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Year-end{% endblock %}
+{% block content %}
+<h2>Year-end and locking the books</h2>
+<p style="color:var(--mute);margin-top:0">Closing balances and stock carry into the next year by themselves: the Balance Sheet shows earlier years' profit under capital. What you do at year end is <b>lock</b> the finished year, so nothing dated in it can be added, changed or deleted by mistake.</p>
+<div class="card">
+  {% if lock %}<b style="color:#b91c1c">&#128274; Books are locked up to {{ lock|date:"d-m-Y" }}.</b>{% else %}<b>The books are open. Nothing is locked.</b>{% endif %}
+  <form method="post" class="row" style="margin-top:10px">{% csrf_token %}
+    <label>Lock up to (inclusive) <input type="date" name="lock_date" value="{{ lock_value }}"></label>
+    <button class="btn" name="action" value="lock" style="align-self:end;margin-bottom:10px" onclick="return confirm('Lock the books up to this date? Nothing dated on or before it can be changed until you unlock.')">Lock books</button>
+    {% if lock %}<button class="btn secondary" name="action" value="unlock" style="align-self:end;margin-bottom:10px" onclick="return confirm('Unlock the books?')">Unlock</button>{% endif %}
+  </form>
+</div>
+<h3>Financial years</h3>
+<div class="card scroll"><table>
+  <tr><th>Financial year</th><th class="n">Sales</th><th class="n">Purchases</th><th class="n">Net profit</th><th class="n">Closing stock</th><th>Status</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.label }}</td><td class="n">{{ r.sales|inr }}</td><td class="n">{{ r.purchases|inr }}</td><td class="n">{{ r.net|inr }}</td><td class="n">{{ r.closing|inr }}</td>
+    <td>{% if r.locked %}Locked{% elif r.part %}Partly locked{% else %}Open{% endif %}</td></tr>
+  {% endfor %}
+  <tr class="grand"><td>Total</td><td class="n">{{ t_sales|inr }}</td><td class="n">{{ t_purch|inr }}</td><td class="n">{{ t_net|inr }}</td><td></td><td></td></tr>
+</table></div>
+<p style="color:var(--mute);font-size:.85rem">Before locking a year: post or delete any draft bills, check the Trial Balance and the closing stock, and make a backup.</p>
+{% endblock %}

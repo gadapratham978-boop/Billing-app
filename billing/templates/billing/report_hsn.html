@@ -1,0 +1,62 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}HSN-wise {% if kind == "purchase" %}purchases{% else %}sales{% endif %}{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <a class="btn secondary" href="{% url 'reports_home' %}">&larr; Reports</a>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+  {% if hsn %}<a class="btn secondary" href="?kind={{ kind }}&view={{ view }}&measure={{ measure }}&fy={{ fy }}">&larr; All HSN codes</a>{% if rate %} <a class="btn secondary" href="?kind={{ kind }}&view={{ view }}&measure={{ measure }}&fy={{ fy }}&hsn={{ hsn }}">All rates of {{ hsn }}</a>{% endif %}{% endif %}
+</div>
+<form method="get" class="card row no-print">
+  <label>Show
+    <select name="kind"><option value="sales" {% if kind == "sales" %}selected{% endif %}>Sales</option><option value="purchase" {% if kind == "purchase" %}selected{% endif %}>Purchases</option></select></label>
+  <label>Layout
+    <select name="view"><option value="month" {% if view == "month" %}selected{% endif %}>Month-wise</option><option value="year" {% if view == "year" %}selected{% endif %}>Year-wise</option></select></label>
+  <label>Figure
+    <select name="measure">{% for k, l in measures.items %}<option value="{{ k }}" {% if k == measure %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label>Financial year
+    <select name="fy">{% for y, l in years %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <button class="btn" style="align-self:end;margin-bottom:10px">Show</button>
+</form>
+
+<div class="card sheet">
+  {% if hsn %}
+  <div class="inv-head"><div><h1>{{ company.name }}</h1><div>HSN {{ hsn }}{% if rate %} &middot; GST {{ detail.rate_text }}{% endif %} &middot; {% if kind == "purchase" %}purchases{% else %}sales{% endif %} month by month</div></div>
+    <div class="right">Financial year {{ fy_text }}</div></div>
+  <div class="scroll"><table>
+    <tr><th>Month</th><th class="n">Quantity</th><th class="n">Taxable value</th><th class="n">GST</th><th class="n">Invoice value</th></tr>
+    {% for m in detail.months %}<tr><td>{{ m.label }}</td><td class="n">{{ m.qty|floatformat:"-3" }}</td><td class="n">{{ m.taxable|inr }}</td><td class="n">{{ m.tax|inr }}</td><td class="n">{{ m.total|inr }}</td></tr>{% endfor %}
+    <tr class="grand"><td>Year total</td><td class="n">{{ detail.totals.qty|floatformat:"-3" }}</td><td class="n">{{ detail.totals.taxable|inr }}</td><td class="n">{{ detail.totals.tax|inr }}</td><td class="n">{{ detail.totals.total|inr }}</td></tr>
+  </table></div>
+  <h3>GST rates under this HSN</h3>
+  <div class="scroll"><table>
+    <tr><th>GST rate</th><th class="n">Quantity</th><th class="n">Taxable value</th><th class="n">GST</th><th class="n">Invoice value</th></tr>
+    {% for r in detail.rates %}<tr><td><a href="?kind={{ kind }}&view={{ view }}&measure={{ measure }}&fy={{ fy }}&hsn={{ hsn }}&rate={{ r.rate|floatformat:"-2" }}">{{ r.rate_text }}</a></td><td class="n">{{ r.qty|floatformat:"-3" }}</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.tax|inr }}</td><td class="n">{{ r.total|inr }}</td></tr>
+    {% empty %}<tr><td colspan="5">Nothing in this year.</td></tr>{% endfor %}
+  </table></div>
+  <h3>Items under this HSN{% if rate %} at {{ detail.rate_text }}{% endif %}</h3>
+  <div class="scroll"><table>
+    <tr><th>Item</th><th class="n">Quantity</th><th class="n">Taxable value</th><th class="n">GST</th><th class="n">Invoice value</th></tr>
+    {% for i in detail.items %}<tr><td>{{ i.item }}</td><td class="n">{{ i.qty|floatformat:"-3" }}</td><td class="n">{{ i.taxable|inr }}</td><td class="n">{{ i.tax|inr }}</td><td class="n">{{ i.total|inr }}</td></tr>
+    {% empty %}<tr><td colspan="5">Nothing in this year.</td></tr>{% endfor %}
+  </table></div>
+  {% else %}
+  <div class="inv-head"><div><h1>{{ company.name }}</h1><div>HSN-wise {% if kind == "purchase" %}purchases{% else %}sales{% endif %} &middot; {{ measures|dictget:measure }}</div></div>
+    <div class="right">{% if view == "year" %}Year by year{% else %}Financial year {{ fy_text }}{% endif %}</div></div>
+  <div class="scroll"><table>
+    <tr><th>HSN</th><th class="n">GST rate</th><th>Items</th>
+      {% if view == "year" %}{% for y in data.years %}<th class="n">{{ y }}</th>{% endfor %}{% else %}{% for m in data.months %}<th class="n">{{ m }}</th>{% endfor %}{% endif %}
+      <th class="n">Total</th></tr>
+    {% for r in data.rows %}
+    <tr><td><a href="?kind={{ kind }}&view={{ view }}&measure={{ measure }}&fy={{ fy }}&hsn={{ r.hsn }}&rate={{ r.rate|floatformat:"-2" }}">{{ r.hsn }}</a></td><td class="n"><b>{{ r.rate_text }}</b></td><td><small>{{ r.items }}</small></td>
+      {% for c in r.cells %}<td class="n">{% if c %}{% if is_qty %}{{ c|floatformat:"-3" }}{% else %}{{ c|inr }}{% endif %}{% endif %}</td>{% endfor %}
+      <td class="n"><b>{% if is_qty %}{{ r.total|floatformat:"-3" }}{% else %}{{ r.total|inr }}{% endif %}</b></td></tr>
+    {% empty %}<tr><td colspan="17">No {% if kind == "purchase" %}purchase{% else %}sale{% endif %} bills in this period yet.</td></tr>{% endfor %}
+    <tr class="grand"><td colspan="3">Total</td>
+      {% for c in data.col_totals %}<td class="n">{% if is_qty %}{{ c|floatformat:"-3" }}{% else %}{{ c|inr }}{% endif %}</td>{% endfor %}
+      <td class="n">{% if is_qty %}{{ data.grand|floatformat:"-3" }}{% else %}{{ data.grand|inr }}{% endif %}</td></tr>
+  </table></div>
+  <p style="color:var(--mute);font-size:.85rem">The same HSN code sold at two GST rates shows as two separate rows. Click a row to see its figures month by month, and the items under it. Returns and credit notes are subtracted. Draft and cancelled bills are left out.</p>
+  {% endif %}
+  <p class="no-print"><a href="?kind={{ kind }}&view={{ view }}&measure={{ measure }}&fy={{ fy }}{% if hsn %}&hsn={{ hsn }}{% endif %}{% if rate %}&rate={{ rate }}{% endif %}&format=csv">Download as Excel (CSV)</a></p>
+</div>
+{% endblock %}

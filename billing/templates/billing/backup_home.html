@@ -1,0 +1,51 @@
+{% extends "billing/base.html" %}
+{% block title %}Backup{% endblock %}
+{% block content %}
+<h2>Backup</h2>
+{% if supported %}
+<div class="actions"><a class="btn" href="{% url 'backup_download' %}">&#11015; Download a backup now</a>
+  <form method="post" action="{% url 'backup_now' %}">{% csrf_token %}<button class="btn secondary">Save a copy on this computer now</button></form></div>
+<div class="card">
+  <p style="margin-top:0">The backup is one <b>.zip</b> holding the whole database (<b>{{ db_name }}</b>, {{ size_mb }} MB): (every company, bill, ledger, user and setting) and your uploaded files. Keep copies on a pen drive or in a cloud folder, and make one before locking a year or importing data.</p>
+</div>
+<h3>Automatic backups</h3>
+<div class="card scroll">
+  <p style="margin-top:0">A copy is saved automatically once a day (when someone uses the app), in <code>{{ auto_folder }}</code>. The newest {{ auto_keep }} are kept. Also copy that folder to a pen drive or cloud folder now and then, because a disk failure would take both the database and these copies.</p>
+  <table>
+    <tr><th>File</th><th>Saved on</th><th class="n">Size (MB)</th></tr>
+    {% for name, mb, when in auto %}<tr><td>{{ name }}</td><td>{{ when|date:"d-m-Y H:i" }}</td><td class="n">{{ mb }}</td></tr>
+    {% empty %}<tr><td colspan="3">No automatic backup yet. The first one is made on the next page you open.</td></tr>{% endfor %}
+    <tr class="grand"><td><b>Total copies</b></td><td></td><td class="n"><b>{{ auto|length }}</b></td></tr>
+  </table>
+</div>
+<h3>Extra copy: pen drive or cloud folder</h3>
+<div class="card">
+  <p style="margin-top:0">Every automatic backup (once a day, and when you press the button above) is also saved as a full <b>.zip</b> in this folder. Use a pen drive (for example <code>D:\BillingBackup</code>) or a folder that OneDrive / Google Drive keeps in sync (for example <code>C:\Users\Lenovo\OneDrive\BillingBackup</code>). The newest 30 are kept.</p>
+  <form method="post" action="{% url 'backup_folder' %}" class="row">{% csrf_token %}
+    <label style="flex:1">Folder path <input name="folder" value="{{ extra_folder }}" placeholder="D:\BillingBackup"></label>
+    <button class="btn" style="align-self:end;margin-bottom:10px">Save and test</button>
+  </form>
+  {% if extra_status %}<p style="margin-bottom:0"><b>Last result:</b> {{ extra_status }}</p>{% endif %}
+  {% if extra_files %}<table style="margin-top:8px"><tr><th>File in that folder</th><th>Saved on</th><th class="n">Size (MB)</th></tr>
+    {% for name, mb, when in extra_files %}<tr><td>{{ name }}</td><td>{{ when|date:"d-m-Y H:i" }}</td><td class="n">{{ mb }}</td></tr>{% endfor %}</table>{% endif %}
+</div>
+<h3>What is in the database</h3>
+<div class="card scroll"><table>
+  <tr><th>Records</th><th class="n">Count (this company)</th></tr>
+  {% for name, n in counts %}<tr><td>{{ name }}</td><td class="n">{{ n }}</td></tr>{% endfor %}
+  <tr class="grand"><td>Total</td><td class="n">{{ total_count }}</td></tr>
+</table></div>
+<h3>Restore a backup (move to another computer)</h3>
+<div class="card">
+  <p style="margin-top:0">On the new computer, install the app, open it, log in, then choose the backup <b>.zip</b> here. <b>This replaces all data on this computer</b> with the backup (a safety copy of the current data is saved first in the backups folder). After restoring, log in with the users from the backup.</p>
+  <form method="post" action="{% url 'backup_restore' %}" enctype="multipart/form-data" class="row">{% csrf_token %}
+    <label>Backup file <input type="file" name="file" accept=".zip,.sqlite3" required></label>
+    <label>Type RESTORE to confirm <input name="confirm" autocomplete="off" required style="width:120px"></label>
+    <button class="btn" style="align-self:end;margin-bottom:10px">Restore</button>
+  </form>
+  <p style="color:var(--mute);font-size:.85rem;margin-bottom:0">Older plain <code>.sqlite3</code> backups also work. If the app shows a database error after restoring, run <code>python manage.py migrate</code> once.</p>
+</div>
+{% else %}
+<div class="card">Backup from this screen works when the database is SQLite. Use your database's own backup tool.</div>
+{% endif %}
+{% endblock %}

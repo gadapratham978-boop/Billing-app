@@ -1,0 +1,41 @@
+{% extends "billing/base.html" %}{% load billing_extras %}
+{% block title %}Vouchers{% endblock %}
+{% block content %}
+<h2>Vouchers</h2>
+<p style="color:var(--mute);margin-top:0">Tick the vouchers you want to remove and click <b>Delete selected</b>. A voucher is removed together with the bill, payment or expense it belongs to. Owner only.</p>
+<form method="get" class="card row">
+  <input name="q" value="{{ q }}" placeholder="Search number or narration">
+  <select name="type"><option value="">All types</option>
+    {% for v,l in types %}<option value="{{ v }}" {% if v == vt %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <label>From <input type="date" name="from" value="{{ start }}"></label>
+  <label>To <input type="date" name="to" value="{{ end }}"></label>
+  <button class="btn">Search</button>
+</form>
+<form method="post" action="{% url 'voucher_delete' %}">{% csrf_token %}
+<div class="actions"><a class="btn" href="{% url 'journal_new' %}">+ Journal voucher</a> <a class="btn secondary" href="{% url 'journal_note' 'customer-credit' %}">+ Customer credit note</a> <a class="btn secondary" href="{% url 'journal_note' 'customer-debit' %}">+ Customer debit note</a> <a class="btn secondary" href="{% url 'journal_note' 'supplier-credit' %}">+ Supplier credit note</a> <a class="btn secondary" href="{% url 'journal_note' 'supplier-debit' %}">+ Supplier debit note</a> <button class="btn danger" id="delbtn" disabled>Delete selected</button> <span id="cnt" style="align-self:center;color:var(--mute)"></span></div>
+<div class="card scroll"><table>
+  <tr><th><input type="checkbox" id="all" style="width:auto"></th><th>Voucher</th><th>Type</th><th>Date</th><th>Belongs to</th><th>Narration</th><th class="n">Amount</th><th></th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><input type="checkbox" name="ids" value="{{ r.v.pk }}" class="pick" style="width:auto" {% if r.blocked %}title="{{ r.blocked.0 }}"{% endif %}></td>
+    <td>{{ r.v.number }}</td><td>{{ r.v.get_voucher_type_display }}</td><td>{{ r.v.date|date:"d-m-Y" }}</td>
+    <td>{{ r.label }}{% if r.blocked %} <span class="neg" title="{{ r.blocked.0 }}">&#9888;</span>{% endif %}</td>
+    <td>{{ r.v.narration }}</td><td class="n">{{ r.v.total|inr }}</td>
+    <td class="no-print"><a href="{% url 'voucher_print' r.v.pk %}" target="_blank">Print</a>{% if r.v.voucher_type == "JOURNAL" %} &middot; <a href="{% url 'journal_edit' r.v.pk %}">Edit</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="8">No vouchers found.</td></tr>{% endfor %}
+  <tr class="grand"><td colspan="6">Total &ndash; all pages</td><td class="n">{{ grand|inr }}</td><td></td></tr>
+</table></div>
+</form>
+<div class="actions">
+  {% if page.has_previous %}<a class="btn secondary" href="?page={{ page.previous_page_number }}&q={{ q }}&type={{ vt }}&from={{ start }}&to={{ end }}">&larr; Newer</a>{% endif %}
+  {% if page.has_next %}<a class="btn secondary" href="?page={{ page.next_page_number }}&q={{ q }}&type={{ vt }}&from={{ start }}&to={{ end }}">Older &rarr;</a>{% endif %}
+</div>
+<script>
+(function () {
+  const picks = document.querySelectorAll('.pick'), btn = document.getElementById('delbtn'), cnt = document.getElementById('cnt');
+  function upd() { const n = document.querySelectorAll('.pick:checked').length; btn.disabled = !n; cnt.textContent = n ? n + ' selected' : ''; }
+  picks.forEach(function (p) { p.addEventListener('change', upd); });
+  document.getElementById('all').addEventListener('change', function (e) { picks.forEach(function (p) { p.checked = e.target.checked; }); upd(); });
+})();
+</script>
+{% endblock %}
